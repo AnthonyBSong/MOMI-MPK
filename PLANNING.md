@@ -3,7 +3,7 @@
 Target: MPK, team fork `github.com/AnthonyBSong/mirage` (branch `limo` off upstream `mpk` commit `4d09bba`,
 2026-11-02), cloned in `mirage/`. Hardware: Perlmutter A100 40 GB. Models: Qwen3-0.6B / 1.7B / 8B, bf16.
 Read `mirage/.claude/skills/mpk-internals/SKILL.md` first. Notation: T = `max_num_batched_tokens`, R = concurrent
-requests. Byte figures below are estimates until measured (see 7).
+requests. Byte figures below are estimates until measured (see 6).
 
 ## 1. What MPK does today (verified in code)
 
@@ -97,21 +97,12 @@ Dropped (recorded in docs/decisions.md): runtime GC / dynamic slot allocator (in
 KV page lifetimes are whole requests; a static plan recovers the same bytes; cite VDCores), and the phase-level
 elastic arena (needs pointer indirection; quantify from 3.3 only).
 
-## 4. Decision gates
-Our own thresholds, written during planning on 2026-11-02 from the size estimates; not from the proposal or MPK.
-Each gate is a measured ratio that decides whether the next work item is worth doing. Replace the guesses once 3.1
-and 3.2 produce numbers.
-- G1: (sum of intermediate allocations minus pooled size) / total non-weight memory, per config.
-- G2: share of intermediate bytes in `argmax_in`. Above ~80% at large T means 3.4 before 3.6.
-- G3: KV pool utilization (live pages / pool; live tokens / live pages). Expected largest gap; motivates 3.5.
-- G4: profiler overhead under ~5% latency.
-
-## 5. Workload matrix
+## 4. Workload matrix
 Model {0.6B, 1.7B, 8B}; T {8, 64, 512}; requests {1, 2, 4, 8}; prompt {32, 128, 512}; decode {32, 128};
 page size {4096, 256, 64}; `--kv-budget` vs `--max-num-pages`. Group runs by compile config (T, R, pages).
 Take prompt/decode lengths from BurstGPT distributions where possible.
 
-## 6. Tools
+## 5. Tools
 - MPK: `scripts/parse_task_graph.py`, `scripts/parse_profile.py`, Perfetto export, `KVEventLog`, `--save-tokens`,
   `mpk.compile(output_dir=...)`, test-mode skill for single-layer validation.
 - BurstGPT: request/response length distributions and arrivals; drives 3.2 online replay and the matrix. High value.
@@ -120,18 +111,18 @@ Take prompt/decode lengths from BurstGPT distributions where possible.
 - VDCores (arXiv 2605.03190, Hopper only): design reference and citation for the parked runtime allocator.
 - FlashMoE: related work only.
 
-## 7. Risks / verify early
+## 6. Risks / verify early
 - Build and run the Qwen3-0.6B demo on A100 with `--use-mirage --profiling`; confirm the Ampere task set covers it.
 - Profiler buffer size (3000 x 128 entries in the demo) may overflow at matrix sizes; CSV export raises on overflow.
 - Confirm the byte estimates in 3.4, 3.7 and 3.8 against `kernel_{rank}.cu` and the 3.1 table.
 - Create the team fork and its `limo` branch off `4d09bba`; make `mirage/` a submodule of it (or keep the clone
   script pin if submodules cause friction). Until then `mirage/` is a plain gitignored clone of upstream.
 
-## 8. Timeline fit
+## 7. Timeline fit
 Nov 3-9: 3.1. Nov 10-16: 3.3 level 1, 3.2 offline. Nov 17-23: matrix, 3.2 online, 3.3 level 2 if time.
 Nov 24-30: 3.4, 3.5, 3.7. Dec 1-7: report. 3.6 and 3.8 after.
 
-## 9. Pointers
+## 8. Pointers
 MPK paper arxiv.org/html/2512.22219v1 (sections 3, 4.1, 5.3, 6.1); github.com/leepoly/sm-profiler;
 github.com/HPMLL/BurstGPT; arxiv.org/abs/2605.03190 and github.com/vdcores/vdcores; github.com/osayamenja/FlashMoE;
 github.com/vllm-project/vllm. In `mirage/`: `src/kernel/runtime.cc`, `src/kernel/annotated_graph.cc`,
@@ -139,7 +130,7 @@ github.com/vllm-project/vllm. In `mirage/`: `src/kernel/runtime.cc`, `src/kernel
 `python/mirage/mpk/persistent_kernel.py`, `python/mirage/mpk/kv_planner.py`,
 `python/mirage/mpk/profiler_persistent.py`, `demo/qwen3/demo.py`.
 
-## 10. Related work on memory reuse (what each gives us)
+## 9. Related work on memory reuse (what each gives us)
 - Static planning of tensor lifetimes: OLLA / MODeL, Steiner et al., ILP joint lifetime+placement, >30% peak
   reduction (arxiv.org/abs/2210.12924, ICML 2023); Pisarchyk & Lee, greedy-by-size offset planning in TFLite
   (arxiv.org/abs/2001.03288); Levental, profile-then-plan for inference (arxiv.org/abs/2203.00448); Lamprou et al.,
