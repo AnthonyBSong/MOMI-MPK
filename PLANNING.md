@@ -1,7 +1,9 @@
 # Limo planning
 
-Target: Mirage `mpk` branch, cloned in `mirage/` at commit `4d09bba` (2026-11-02). Hardware: Perlmutter A100 40 GB.
-Models: Qwen3-0.6B / 1.7B / 8B, bf16. Read `mirage/.claude/skills/mpk-internals/SKILL.md` first.
+Target: MPK, team fork `github.com/AnthonyBSong/mirage` (branch `limo` off upstream `mpk` commit `4d09bba`,
+2026-11-02), cloned in `mirage/`. Hardware: Perlmutter A100 40 GB. Models: Qwen3-0.6B / 1.7B / 8B, bf16.
+Read `mirage/.claude/skills/mpk-internals/SKILL.md` first. Notation: T = `max_num_batched_tokens`, R = concurrent
+requests. Byte figures below are estimates until measured (see 7).
 
 ## 1. What MPK does today (verified in code)
 
@@ -18,23 +20,13 @@ Models: Qwen3-0.6B / 1.7B / 8B, bf16. Read `mirage/.claude/skills/mpk-internals/
 - `MIRAGE_DUMP_ANNOTATED_GRAPH=1` dumps layers and edges at compile time. The demo writes `task_graph_{rank}.json`
   and `kernel_{rank}.cu` to the working directory.
 
-## 2. Where the bytes are (estimates, verify on GPU)
+## 2. Integration rule (docs/decisions.md, 2026-11-02)
 
-T = `max_num_batched_tokens`, max sequence 512, padded vocab 153600.
-
-| Model | T=8 | T=512 | Largest buffer | KV pool (16 pages x 4096 tok) | Weights |
-|---|---|---|---|---|---|
-| 0.6B | 2.8 MiB | 177 MiB | `argmax_in` (logits): 2.3 / 150 MiB | 7 GiB | 1.2 GB |
-| 1.7B | 3.0 MiB | 193 MiB | same | 7 GiB | 3.4 GB |
-| 8B | 3.6 MiB | 233 MiB | same | 9 GiB | 16 GB |
-
-Consequences: intermediate savings are MiB-scale in decode; the logits buffer is most of the intermediate
-bytes at any T; the gigabyte-scale gap is the KV pool (page granularity, hand-sized pool).
+Limo calls MPK; MPK never imports Limo. `mirage/` is a clone of the team fork, branch `limo` off upstream `4d09bba`.
+A change goes on the fork only if upstream would accept it without knowing Limo exists (hooks, instrumentation,
+task types, default-off flags); everything else goes in `limo/`. See `Repo-Usage.md`.
 
 ## 3. Work items, in order
-
-Integration rule (docs/decisions.md, 2026-11-02): Limo calls MPK through its Python API and the generated-CUDA seam;
-MPK is never edited in place. Kernel-side changes only, as patch files in `patches/`.
 
 ### 3.1 Memory graph and static bound (first; everything else consumes it)
 - Dump name/guid/purpose table from the demo; collect `task_graph.json`, `kernel_{rank}.cu`, annotated-graph dump.
@@ -46,15 +38,17 @@ MPK is never edited in place. Kernel-side changes only, as patch files in `patch
 ### 3.2 KV interval graph (second)
 - One interval per request (admission to completion) with page count over time, from `KVEventLog` replay.
 - Run offline mode for the matrix, then online mode with a short BurstGPT replay for realistic arrivals.
+  BurstGPT supplies arrival times and prompt/response lengths only; it does not drive any scheduling change.
 - Output: live token bytes vs live page bytes (fragmentation), live page bytes vs pool bytes (over-provisioning),
   idle capacity between peaks.
-- Why: this is where the allocated-vs-live gap is gigabytes; it sizes 3.5. Purpose is sizing, not scheduling.
+- Why: this is where the allocated-vs-live gap is gigabytes; it sizes 3.5 and picks the page size. No scheduler
+  work is planned; if the interval graph shows idle capacity between bursts, admission policy becomes a candidate.
 
 ### 3.3 Live-vs-allocated timelines (required deliverable)
 - Level 1, no runtime change: per-layer windows from the profiler (first task start to last task end);
   buffer live window = first producer-layer start to last consumer-layer end.
-- Level 2, small patch: log the task index alongside each profiler entry so intervals join to exact byte ranges.
-- Measure profiler overhead with and without the patch.
+- Level 2, small fork commit: log the task index alongside each profiler entry so intervals join to exact byte ranges.
+- Measure profiler overhead with and without the change.
 - Prefill vs decode: same graph, T rows live in prefill, R rows in decode; report touched fraction per buffer.
 - Why: required figures; level 2 makes per-buffer numbers measured rather than asserted.
 
@@ -68,23 +62,38 @@ MPK is never edited in place. Kernel-side changes only, as patch files in `patch
 - Pair with a sane page size (sweep 4096 / 256 / 64).
 - Why: turns the analysis into capacity (more requests or longer context). vLLM parity for MPK.
 
-### 3.6 Lifetime pass: pooled allocation (Anthony, after the KV work)
+### 3.6 Lifetime pass: pooled allocation (after the KV work)
 - `lifetimes`: plan `{name: (pool, offset)}` from 3.1 intervals, greedy first fit, 256 B alignment.
 - `rewrite`: replace per-name `cudaMalloc` lines in the generated CUDA text before nvcc; no C++ rebuild.
+  If the text rewrite proves brittle, add an allocator hook to `compile()` on the fork instead.
 - `verify`: static reachability check for every shared pair; token identity via `--save-tokens`; later, trace overlap check.
 - Rules: plan at base-tensor level (views share parent storage); exclude weights, KV views, shuffled copies, meta,
   profiler buffer; skip NVSHMEM tensors in v1; safety from event reachability only, never observed order.
 - Why: standard static memory planning, portable to MoE/spec-decode builders and the static megakernel path.
   Modest bytes on Qwen decode, more on prefill and MoE.
 
-### 3.7 Parked
-- Runtime GC / dynamic slot allocator: intermediate lifetimes are microseconds, KV page lifetimes are whole requests;
-  memory lent to KV cannot be reclaimed on the next write. Static plan recovers the same bytes. Cite VDCores.
-- Phase-level elastic arena (prefill-sized buffers idle in decode): needs pointer indirection; quantify
-  "intermediate bytes untouched in decode-only steps / KV pool bytes" from 3.3 and implement only if large at the T we run.
-- K-slot split-KV scratch: only matters at long context (4 MiB at seq 512, 256 MiB at 32k with T=512).
+### 3.7 Weight reuse: tied embeddings and shuffled copies
+- Qwen3-0.6B and 1.7B have `tie_word_embeddings: true` (8B does not). The demo attaches `embed_tokens.weight` and a
+  separately padded copy of `lm_head.weight` (vocab padded to 153600), so the same matrix is resident twice:
+  about 300 MiB on 0.6B (a quarter of its weights) and 600 MiB on 1.7B (a sixth). Estimates.
+- Fix in our run driver, no MPK change: pad the embedding table once and attach the same tensor under both names.
+- Also account for shuffled weight copies (cudaMalloc + copy of a torch tensor that stays live) in the 3.1 table and
+  free or alias the originals if MPK keeps both.
+- Why: largest static byte win on the two small models, found by classifying weights in 3.1.
+
+### 3.8 K-slot split-KV scratch
+- Size the split-KV partial buffers against context length; about 4 MiB at seq 512, 256 MiB at 32k with T=512.
+- Only worth doing if the matrix includes long context; otherwise report the number and stop.
+- Why: the only intermediate that grows with sequence length rather than T.
+
+Dropped (recorded in docs/decisions.md): runtime GC / dynamic slot allocator (intermediate lifetimes are microseconds,
+KV page lifetimes are whole requests; a static plan recovers the same bytes; cite VDCores), and the phase-level
+elastic arena (needs pointer indirection; quantify from 3.3 only).
 
 ## 4. Decision gates
+Our own thresholds, written during planning on 2026-11-02 from the size estimates; not from the proposal or MPK.
+Each gate is a measured ratio that decides whether the next work item is worth doing. Replace the guesses once 3.1
+and 3.2 produce numbers.
 - G1: (sum of intermediate allocations minus pooled size) / total non-weight memory, per config.
 - G2: share of intermediate bytes in `argmax_in`. Above ~80% at large T means 3.4 before 3.6.
 - G3: KV pool utilization (live pages / pool; live tokens / live pages). Expected largest gap; motivates 3.5.
@@ -107,13 +116,13 @@ Take prompt/decode lengths from BurstGPT distributions where possible.
 ## 7. Risks / verify early
 - Build and run the Qwen3-0.6B demo on A100 with `--use-mirage --profiling`; confirm the Ampere task set covers it.
 - Profiler buffer size (3000 x 128 entries in the demo) may overflow at matrix sizes; CSV export raises on overflow.
-- Confirm section 2 sizes against `kernel_{rank}.cu`.
-- Decide how `mirage/` lives in the repo (nested clone, submodule at `4d09bba`, or gitignored). Keep patches as a
-  branch or patch files.
+- Confirm the byte estimates in 3.4, 3.7 and 3.8 against `kernel_{rank}.cu` and the 3.1 table.
+- Create the team fork and its `limo` branch off `4d09bba`; make `mirage/` a submodule of it (or keep the clone
+  script pin if submodules cause friction). Until then `mirage/` is a plain gitignored clone of upstream.
 
 ## 8. Timeline fit
 Nov 3-9: 3.1. Nov 10-16: 3.3 level 1, 3.2 offline. Nov 17-23: matrix, 3.2 online, 3.3 level 2 if time.
-Nov 24-30: 3.4, 3.5. Dec 1-7: report. 3.6 after, owned by Anthony.
+Nov 24-30: 3.4, 3.5, 3.7. Dec 1-7: report. 3.6 and 3.8 after.
 
 ## 9. Pointers
 MPK paper arxiv.org/html/2512.22219v1 (sections 3, 4.1, 5.3, 6.1); github.com/leepoly/sm-profiler;
@@ -122,3 +131,19 @@ github.com/vllm-project/vllm. In `mirage/`: `src/kernel/runtime.cc`, `src/kernel
 `include/mirage/persistent_kernel/persistent_kernel.cuh`, `include/mirage/persistent_kernel/profiler.h`,
 `python/mirage/mpk/persistent_kernel.py`, `python/mirage/mpk/kv_planner.py`,
 `python/mirage/mpk/profiler_persistent.py`, `demo/qwen3/demo.py`.
+
+## 10. Related work on memory reuse (what each gives us)
+- Static planning of tensor lifetimes: OLLA / MODeL, Steiner et al., ILP joint lifetime+placement, >30% peak
+  reduction (arxiv.org/abs/2210.12924, ICML 2023); Pisarchyk & Lee, greedy-by-size offset planning in TFLite
+  (arxiv.org/abs/2001.03288); Levental, profile-then-plan for inference (arxiv.org/abs/2203.00448); Lamprou et al.,
+  safe static allocation under parallel execution, MLSys 2023 (overlap must come from the dependency graph, not
+  sequential order). These are the design and baseline for 3.6; MPK's task graph is the parallel case Lamprou covers.
+- Activations vs KV as one pool: eLLM, virtual tensors, elastic inflate/deflate between activations and KV,
+  DAC 2026 (arxiv.org/abs/2506.15155); vAttention, contiguous virtual KV with demand paging (arxiv.org/abs/2405.04437);
+  Jenga, fragmentation with heterogeneous KV shapes (arxiv.org/abs/2503.18292); vLLM PagedAttention
+  (arxiv.org/abs/2309.06180). Reference points for 3.5 and the dropped elastic arena.
+- KV reuse across requests: SGLang RadixAttention, prefix tree over KV (arxiv.org/abs/2312.07104); Hydragen,
+  shared-prefix attention (arxiv.org/abs/2402.05099). Not planned: BurstGPT has no prompt text, so prefix overlap
+  cannot be measured from it; note as future work.
+- Megakernel-side allocation: VDCores (arxiv.org/abs/2605.03190), bitmask slot allocator with dependency-driven
+  ownership; the cited alternative to the dropped runtime allocator.

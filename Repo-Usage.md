@@ -13,8 +13,7 @@ Limo/
 ├── CS5470.pdf              the proposal
 ├── project.sh              root entry point; only calls scripts in scripts/, in dependency order
 ├── .gitignore
-├── mirage/        (ignored) upstream MPK, cloned by a setup script at the pinned commit; never edit in place
-├── patches/                our changes to MPK as patch files or a named branch, applied by setup
+├── mirage/        (ignored) team fork of MPK, branch `limo` off upstream `4d09bba`; cloned by setup, edited only by commits on that branch
 ├── limo/                   our Python package: lifetimes, plan, rewrite, verify, trace parsing
 ├── scripts/
 │   ├── setup/              env, modules, MPK build, model download (idempotent, run once per machine)
@@ -34,23 +33,38 @@ Limo/
 ### Rules
 - Code, configs, results and figures live in separate top-level folders. A script never writes into its own folder.
 - Everything in `experiments/` and `figures/` is regenerable from `configs/` + `scripts/`. If it is not, it is a bug.
-- Upstream code is vendored read-only. Changes to MPK go in `patches/` so they are reviewable and re-appliable
-  after a bump of the pinned commit.
-- One README per folder that needs explaining (`scripts/`, `limo/`, `patches/`).
+- MPK changes are small, focused commits on the fork's `limo` branch, never uncommitted edits in `mirage/`
+  (the folder is gitignored, so such edits are lost on re-clone). Setup pins the fork commit.
+- One README per folder that needs explaining (`scripts/`, `limo/`, `docs/`).
 
 ### How Limo relates to MPK
-Limo calls MPK; MPK never calls or imports Limo. `mirage/` is a read-only vendored library cloned at the pinned
-commit. Our own run driver (a copy of the Qwen3 demo under `scripts/experiments/`) builds the graph through MPK's
-Python API, and `limo/` hooks the two seams MPK exposes: the task-graph JSON and the generated CUDA text returned
-before nvcc runs (lifetime analysis and pooled-allocation rewrite), and the KV pool sizing call (budget from the
-static bound). Only changes that must live inside the kernel (profiler task-id logging, a new task type) become
-patch files in `patches/`, applied by setup. See `docs/decisions.md`.
+Limo calls MPK; MPK never imports Limo. The only way MPK runs Limo code is through a generic callback Limo passes
+in (a post-task-graph hook, an allocator hook), which is still Limo doing the import.
+
+`mirage/` is a clone of the team fork `git@github.com:AnthonyBSong/mirage.git` (remote `origin`; upstream
+`mirage-project/mirage` as remote `upstream`), branch `limo` off upstream `4d09bba`. Small MPK changes are allowed
+as commits on that branch. Where a piece of code lives is decided by one test: would upstream accept this change
+without knowing Limo exists?
+- Yes, so it goes on the fork: hook points, instrumentation (task id in profiler entries), new task types (last-token
+  gather), optional flags. Every such change is default-off so an unmodified run on the fork matches upstream and
+  baselines stay valid. One focused commit per change so it can become an upstream PR later.
+- No, so it goes in `limo/`: memory graph, static bound, KV interval analysis, BurstGPT replay, trace parsing,
+  figures, the lifetime planner and verifier. These consume MPK outputs (task-graph JSON, generated CUDA text,
+  profiler CSV, `KVEventLog`) and survive MPK changes.
+
+Our run driver (a copy of the Qwen3 demo under `scripts/experiments/`) builds the graph through MPK's Python API,
+and `limo/` hooks the task-graph JSON and generated CUDA text before nvcc, plus the KV pool sizing call. The
+lifetime pass is prototyped in `limo/` (pure Python, CPU tests) and ported into the fork as a compile stage only
+once it works. Cost note: changes under `mirage/include/` are picked up when nvcc compiles the megakernel; changes
+under `mirage/src/` need a rebuild of the mirage extension, which setup automates. Changes that alter default
+behavior get an entry in `docs/decisions.md`.
 
 ### Using agents on this repo
 - Start agents by pointing them at `PLANNING.md` and `Repo-Usage.md`; do not re-explain MPK internals, point at
   `mirage/.claude/skills/mpk-internals/SKILL.md`.
-- Ask for a plan before code for anything touching `patches/` or `project.sh`. Small, reviewable diffs.
-- Agents may read `mirage/` freely but must not edit it; proposed MPK changes become a patch file.
+- Ask for a plan before code for anything touching the mirage fork or `project.sh`. Small, reviewable diffs.
+- Agents may read `mirage/` freely. An agent edits it only as a commit on the fork's `limo` branch that passes
+  the upstream test above and is default-off; everything else goes in `limo/`.
 - Analysis and figure scripts must take input and output paths as arguments so agents can run them on
   a sample result without touching real data.
 - Every number an agent writes into `PLANNING.md` or `docs/` must cite the result folder it came from or be
@@ -76,7 +90,7 @@ from `experiments/`.
 
 ### .gitignore
 Compiled and generated artifacts must never be committed. The root `.gitignore` covers:
-- `mirage/` (vendored clone, large, has its own `.git`; re-cloned by setup at the pinned commit),
+- `mirage/` (clone of the team fork, large, has its own `.git`; re-cloned by setup at the pinned fork commit),
 - build outputs: `*.so`, `*.o`, `*.cubin`, `*.ptx`, `*.fatbin`, `build/`, `__pycache__/`, `*.egg-info/`,
 - MPK generated per-run files: `test.cu`, `task_graph*.json`, `kernel_*.cu`, `mpk_launcher_rank*`, `permanent_output_dir/`,
   profiler `*.perfetto-trace` and `*.csv` traces, `outputs/`,
