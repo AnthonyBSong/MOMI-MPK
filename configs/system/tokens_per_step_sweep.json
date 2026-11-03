@@ -1,0 +1,36 @@
+{
+  "name": "tokens_per_step_sweep",
+  "description": "Task graphs and buffer sizes as the number of tokens per step (MPK's max_num_batched_tokens) grows, part of the proposal's system-configuration study. The 8-tokens-per-step graph is mpk_8tok in configs/workloads/week1_baseline.json; the workload is the same. Both runs here are EXPECTED TO FAIL on an A100 when nvcc compiles the kernel: MPK's A100 attention task reserves shared memory for every token of a step and exceeds the limit from 64 tokens per step (failed static_assert in tasks/ampere/multitoken_paged_attention_32_64.cuh). MPK writes task_graph_rank0.json and test_rank0.cu before calling nvcc, so the buffer sizes are still correct. Lowering MPK_MAX_TOKENS_PER_REQUEST to 32 fails with the same assertion, so those runs were dropped.",
+  "models": "configs/models/qwen3_dense.json",
+  "common_args": [
+    "--max-seq-length",
+    "512",
+    "--max-num-batched-requests",
+    "1",
+    "--use-mirage"
+  ],
+  "runs": [
+    {
+      "name": "mpk_64tok",
+      "args": [
+        "--max-num-batched-tokens",
+        "64"
+      ],
+      "env": {
+        "MIRAGE_DUMP_ANNOTATED_GRAPH": "1"
+      },
+      "tgraph": true
+    },
+    {
+      "name": "mpk_512tok",
+      "args": [
+        "--max-num-batched-tokens",
+        "512"
+      ],
+      "env": {
+        "MIRAGE_DUMP_ANNOTATED_GRAPH": "1"
+      },
+      "tgraph": true
+    }
+  ]
+}

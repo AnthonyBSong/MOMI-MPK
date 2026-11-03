@@ -1,0 +1,24 @@
+{
+  "name": "tensor_guids",
+  "description": "Records MPK's tensor guid -> name map (PersistentKernel._tensor_names, plus the reordered weight copies) for the name / guid / purpose table that the memory-graph work in PLANNING.md asks for. Same settings as mpk_8tok in configs/workloads/week1_baseline.json (8 tokens per step, max_seq_length 512). MPK numbers tensors in creation order, so the list is the same for every step size of a model, and the same for models with the same number of layers (Qwen3-0.6B and Qwen3-1.7B); Qwen3-8B, with 36 layers, has its own. The analysis uses each model folder's own list.",
+  "models": "configs/models/qwen3_dense.json",
+  "common_args": [
+    "--max-seq-length",
+    "512",
+    "--max-num-batched-tokens",
+    "8",
+    "--max-num-batched-requests",
+    "1",
+    "--use-mirage"
+  ],
+  "runs": [
+    {
+      "name": "mpk_8tok_guids",
+      "args": [],
+      "env": {
+        "MIRAGE_DUMP_ANNOTATED_GRAPH": "1"
+      },
+      "tgraph": true
+    }
+  ]
+}

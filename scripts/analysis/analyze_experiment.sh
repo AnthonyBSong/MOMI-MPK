@@ -1,0 +1,31 @@
+#!/bin/bash
+# Run all week-1 analysis for one experiment folder (CPU only; login node is fine).
+# Usage: scripts/analysis/analyze_experiment.sh experiments/<model>_<MMDDYY> [...]
+# Requires: env from scripts/setup/env.sh (export_profiler_trace.py imports mirage).
+set -euo pipefail
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+source "$ROOT/scripts/setup/env.sh"
+A="$ROOT/scripts/analysis"
+for exp in "$@"; do
+  exp="$(cd "$exp" && pwd)"
+  # MPK's guid -> name map; guids are identical across runs of a model (configs/system/tensor_guids.json)
+  GUIDS=()
+  [[ -f "$exp/tables/mpk_8tok_guids/tensor_guids.json" ]] && GUIDS=(--guid-map "$exp/tables/mpk_8tok_guids/tensor_guids.json")
+  for tg in "$exp"/tgraphs/*/; do
+    run=$(basename "$tg")
+    [[ -f "$tg/task_graph_rank0.json" ]] || continue
+    LOG=()
+    [[ -f "$exp/traces/$run/run.log" ]] && LOG=(--run-log "$exp/traces/$run/run.log")
+    python "$A/analyze_task_graph.py" "$tg" "$exp/tables/$run" "${LOG[@]}" "${GUIDS[@]}" > /dev/null
+    echo "tgraph   $run"
+  done
+  for raw in "$exp"/traces/*/profiler_raw.pt; do
+    [[ -f "$raw" ]] || continue
+    run=$(basename "$(dirname "$raw")")
+    stem="$(dirname "$raw")/$(basename "$exp" | cut -d_ -f1)"
+    [[ "$stem.csv" -nt "$raw" ]] || python "$A/export_profiler_trace.py" "$raw" "$stem"  # slow: skip if current
+    python "$A/profile_task_stats.py" "$stem.csv" "$exp/tables/$run" > /dev/null
+    echo "profile  $run"
+  done
+  python "$A/summarize_runs.py" "$exp" "$exp/tables"
+done

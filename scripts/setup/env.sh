@@ -1,0 +1,33 @@
+# Limo environment for Perlmutter. SOURCE this file, do not execute it:
+#     source scripts/setup/env.sh
+# Requires: Perlmutter modules conda + cudatoolkit/12.9; env created by create_env.sh.
+# Sourced into the caller's shell, so it does not set -euo pipefail itself.
+#
+# Overridable: LIMO_SHARED (team dir), LIMO_ENV (conda env path), HF_HOME (model cache).
+# The conda env is per user on Lustre $SCRATCH (`./project.sh setup` creates it, ~7 min, reusing
+# the shared mirage build): importing torch from a CFS env takes ~40 s per process on compute
+# nodes (measured 2026-11-02), and /global/common/software/m4999 is at quota.
+# Repo, mirage build, models and results are shared on CFS.
+
+LIMO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+export LIMO_ROOT
+export LIMO_SHARED="${LIMO_SHARED:-/global/cfs/cdirs/m4999/team16}"
+export LIMO_ENV="${LIMO_ENV:-$SCRATCH/limo/envs/mpk}"
+export HF_HOME="${HF_HOME:-$LIMO_SHARED/hf_cache}"
+export MIRAGE_HOME="$LIMO_ROOT/mirage"
+
+_limo_opts=$-
+set +u  # conda's activate scripts reference unset variables
+module load conda cudatoolkit/12.9 >/dev/null 2>&1
+# Perlmutter's `cc` wrapper (craype-accel-nvidia80) injects CUDA 13 libs into every
+# link, which breaks MPK's Rust build (libcudart.so.13 not found). Use plain GNU.
+module unload craype-accel-nvidia80 >/dev/null 2>&1
+export CC=gcc CXX=g++ CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER=gcc
+export CUDA_HOME="${CUDA_HOME:-$CRAY_CUDATOOLKIT_DIR}"
+export PATH="$HOME/.cargo/bin:$PATH"
+if [[ -x "$LIMO_ENV/bin/python" ]]; then
+  conda activate "$LIMO_ENV"
+fi
+[[ $_limo_opts == *u* ]] && set -u
+unset _limo_opts
+umask 002  # team members share the env, the mirage build and experiments/

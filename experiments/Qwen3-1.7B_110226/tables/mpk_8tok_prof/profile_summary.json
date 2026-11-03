@@ -1,0 +1,18 @@
+{
+  "paired_events": 10327,
+  "span_ms": 4.878,
+  "steps": 1,
+  "tasks_by_type": {
+    "TASK_SCHD_PREPARE_BATCH": 1,
+    "TASK_BEGIN_TASK_GRAPH": 1,
+    "TASK_EMBEDDING": 1,
+    "TASK_RMS_NORM": 455,
+    "TASK_LINEAR": 4575,
+    "TASK_PAGED_ATTENTION_1": 224,
+    "TASK_LINEAR_WITH_RESIDUAL": 1792,
+    "TASK_SCHD_EVENTS": 1837,
+    "TASK_SILU_MUL": 1344,
+    "TASK_ARGMAX_PARTIAL": 96,
+    "TASK_ARGMAX_REDUCE": 1
+  }
+}

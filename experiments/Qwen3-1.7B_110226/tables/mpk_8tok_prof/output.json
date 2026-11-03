@@ -1,0 +1,8 @@
+{
+  "token_ids": [],
+  "text": "system\nYou are Qwen, created",
+  "latency_ms_per_token": 26.52187771267361,
+  "prompt_length": 39,
+  "generate_length": 0,
+  "mode": "mpk"
+}

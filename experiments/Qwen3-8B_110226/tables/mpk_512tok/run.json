@@ -1,0 +1,53 @@
+{
+  "config": "configs/system/tokens_per_step_sweep.json",
+  "run": "mpk_512tok",
+  "model": "Qwen/Qwen3-8B",
+  "command": "/pscratch/sd/b/bobby/limo/envs/mpk/bin/python /global/cfs/cdirs/m4999/team16/Limo/scripts/experiments/run_measured.py --script /global/cfs/cdirs/m4999/team16/Limo/scripts/experiments/qwen3_driver.py --metrics /global/cfs/cdirs/m4999/team16/Limo/experiments/Qwen3-8B_110226/tables/mpk_512tok/metrics.json --label 'Qwen3-8B mpk_512tok' --tensor-guids /global/cfs/cdirs/m4999/team16/Limo/experiments/Qwen3-8B_110226/tables/mpk_512tok/tensor_guids.json -- --model Qwen/Qwen3-8B --max-seq-length 512 --max-num-batched-requests 1 --use-mirage --max-num-batched-tokens 512 --save-tokens /global/cfs/cdirs/m4999/team16/Limo/experiments/Qwen3-8B_110226/tables/mpk_512tok/output.json --output-dir /global/cfs/cdirs/m4999/team16/Limo/experiments/Qwen3-8B_110226/tgraphs/mpk_512tok",
+  "env_overrides": {
+    "MIRAGE_DUMP_ANNOTATED_GRAPH": "1"
+  },
+  "exit_code": 1,
+  "wall_time_s": 48.1,
+  "date": "2026-11-03T13:37:29",
+  "host": "nid001553",
+  "slurm_job_id": "60764237",
+  "gpu": "NVIDIA A100-SXM4-40GB",
+  "mirage_commit": "4d09bbadc465b50e9bc014095305c76d804da421",
+  "limo_commit": "661914161e4a231fd1026ee154534a4da9f5b2df",
+  "raw_outputs": {
+    "tgraphs": "experiments/Qwen3-8B_110226/tgraphs/mpk_512tok",
+    "traces": "experiments/Qwen3-8B_110226/traces/mpk_512tok"
+  },
+  "log_tail": [
+    "          detected during instantiation of \"void kernel::multitoken_paged_attention_task_impl<T,NUM_QO_HEADS,NUM_KV_HEADS,KV_CACHE_STRIDE,QKV_STRIDE,O_STRIDE,HEAD_DIM,MAX_SEQ_LEN,PAGE_SIZE,MAX_TOKENS,PAGE_STRIDE_ROWS>(const void *, void *, void *, void *, const int *, const int *, const int *, const int *, int16_t, __nv_bool, __nv_bool, const void *, const void *, const void *, const void *, float, float) [with T=bfloat16, NUM_QO_HEADS=4, NUM_KV_HEADS=1, KV_CACHE_STRIDE=1024, QKV_STRIDE=6144, O_STRIDE=4096, HEAD_DIM=128, MAX_SEQ_LEN=512, PAGE_SIZE=4096, MAX_TOKENS=512, PAGE_STRIDE_ROWS=897988541]\" at line 1213 of /tmp/tmpveqwgv37/test.cu",
+    "",
+    "/global/cfs/cdirs/m4999/team16/Limo/mirage/python/mirage/../../include/mirage/persistent_kernel/tasks/ampere/multitoken_paged_attention_32_64.cuh(226): warning #177-D: variable \"s_o_buffer\" was declared but never referenced",
+    "    float *s_o_buffer = reinterpret_cast<float *>(smem + S_O_BUFFER_OFFSET);",
+    "           ^",
+    "          detected during instantiation of \"void kernel::multitoken_paged_attention_task_impl<T,NUM_QO_HEADS,NUM_KV_HEADS,KV_CACHE_STRIDE,QKV_STRIDE,O_STRIDE,HEAD_DIM,MAX_SEQ_LEN,PAGE_SIZE,MAX_TOKENS,PAGE_STRIDE_ROWS>(const void *, void *, void *, void *, const int *, const int *, const int *, const int *, int16_t, __nv_bool, __nv_bool, const void *, const void *, const void *, const void *, float, float) [with T=bfloat16, NUM_QO_HEADS=4, NUM_KV_HEADS=1, KV_CACHE_STRIDE=1024, QKV_STRIDE=6144, O_STRIDE=4096, HEAD_DIM=128, MAX_SEQ_LEN=512, PAGE_SIZE=4096, MAX_TOKENS=512, PAGE_STRIDE_ROWS=897988541]\" at line 1213 of /tmp/tmpveqwgv37/test.cu",
+    "",
+    "/global/cfs/cdirs/m4999/team16/Limo/mirage/python/mirage/../../include/mirage/persistent_kernel/tasks/ampere/multitoken_paged_attention_32_64.cuh(208): error: static assertion failed",
+    "    static_assert(S_TOTAL_OFFSET <=",
+    "    ^",
+    "          detected during:",
+    "            instantiation of \"void kernel::multitoken_paged_attention_task_impl_32_64<T,NUM_QO_HEADS,NUM_KV_HEADS,KV_CACHE_STRIDE,QKV_STRIDE,O_STRIDE,HEAD_DIM,MAX_SEQ_LEN,PAGE_SIZE,MAX_TOKENS,PAGE_STRIDE_ROWS>(const void *, void *, void *, void *, const int *, const int *, const int *, const int *, int16_t, __nv_bool, __nv_bool, const void *, const void *, const void *, const void *, float, float) [with T=bfloat16, NUM_QO_HEADS=4, NUM_KV_HEADS=1, KV_CACHE_STRIDE=1024, QKV_STRIDE=6144, O_STRIDE=4096, HEAD_DIM=128, MAX_SEQ_LEN=512, PAGE_SIZE=4096, MAX_TOKENS=512, PAGE_STRIDE_ROWS=897988541]\" at line 106 of /global/cfs/cdirs/m4999/team16/Limo/mirage/python/mirage/../../include/mirage/persistent_kernel/tasks/ampere/multitoken_paged_attention.cuh",
+    "            instantiation of \"void kernel::multitoken_paged_attention_task_impl<T,NUM_QO_HEADS,NUM_KV_HEADS,KV_CACHE_STRIDE,QKV_STRIDE,O_STRIDE,HEAD_DIM,MAX_SEQ_LEN,PAGE_SIZE,MAX_TOKENS,PAGE_STRIDE_ROWS>(const void *, void *, void *, void *, const int *, const int *, const int *, const int *, int16_t, __nv_bool, __nv_bool, const void *, const void *, const void *, const void *, float, float) [with T=bfloat16, NUM_QO_HEADS=4, NUM_KV_HEADS=1, KV_CACHE_STRIDE=1024, QKV_STRIDE=6144, O_STRIDE=4096, HEAD_DIM=128, MAX_SEQ_LEN=512, PAGE_SIZE=4096, MAX_TOKENS=512, PAGE_STRIDE_ROWS=897988541]\" at line 1213 of /tmp/tmpveqwgv37/test.cu",
+    "",
+    "1 error detected in the compilation of \"/tmp/tmpveqwgv37/test.cu\".",
+    "sm_cnt:  108",
+    "Compiling megakernel using the following command line:",
+    "['/opt/nvidia/hpc_sdk/Linux_x86_64/25.5/cuda/12.9/bin/nvcc', '/tmp/tmpveqwgv37/test.cu', '-O3', '-lineinfo', '-I/pscratch/sd/b/bobby/limo/envs/mpk/include/python3.11', '-I/global/cfs/cdirs/m4999/team16/Limo/mirage/python/mirage/../../include', '-I/global/cfs/cdirs/m4999/team16/Limo/mirage/python/mirage/../../include/mirage/persistent_kernel', '-I/global/cfs/cdirs/m4999/team16/Limo/mirage/python/mirage/../../deps/cutlass/include', '-I/global/cfs/cdirs/m4999/team16/Limo/mirage/python/mirage/../../deps/cutlass/tools/util/include', '-I/global/cfs/cdirs/m4999/team16/Limo/mirage/python/mirage/../../deps/json/include', '-DMAX_WORKER_PER_SCHEDULER=3', '-DMIRAGE_USE_CUTLASS_KERNEL=1', '-arch=native', '-shared', '-std=c++20', '-rdc=false', '-use_fast_math', '-lcuda', '-lcudart', '-lstdc++fs', '-Xcompiler=-fPIC', '--expt-relaxed-constexpr', '-o', '/tmp/tmpveqwgv37/test.cpython-311-x86_64-linux-gnu.so', '-DMPK_TARGET_CC=80', '-DMIRAGE_BACKEND_USE_CUDA', '-DMODE_OFFLINE', '-DMPK_MAX_NUM_BATCHED_REQUESTS=1', '-DMPK_MAX_NUM_BATCHED_TOKENS=512', '-DMPK_MAX_TOKENS_PER_REQUEST=512', '-DMPK_MAX_NUM_PAGES=16', '-DMPK_NUM_KV_GROUPS=1', '-DMPK_MAX_SEQ_LENGTH=512']",
+    "Traceback (most recent call last):",
+    "  File \"/global/cfs/cdirs/m4999/team16/Limo/scripts/experiments/run_measured.py\", line 130, in <module>",
+    "    main()",
+    "  File \"/global/cfs/cdirs/m4999/team16/Limo/scripts/experiments/run_measured.py\", line 100, in main",
+    "    exec(compile(f.read(), args.script, \"exec\"), ns)",
+    "  File \"/global/cfs/cdirs/m4999/team16/Limo/scripts/experiments/qwen3_driver.py\", line 873, in <module>",
+    "    mpk.compile(output_dir=args.output_dir)",
+    "  File \"/global/cfs/cdirs/m4999/team16/Limo/mirage/python/mirage/mpk/persistent_kernel.py\", line 3358, in compile",
+    "    subprocess.check_call(cc_cmd)",
+    "  File \"/pscratch/sd/b/bobby/limo/envs/mpk/lib/python3.11/subprocess.py\", line 413, in check_call",
+    "    raise CalledProcessError(retcode, cmd)",
+    "subprocess.CalledProcessError: Command '['/opt/nvidia/hpc_sdk/Linux_x86_64/25.5/cuda/12.9/bin/nvcc', '/tmp/tmpveqwgv37/test.cu', '-O3', '-lineinfo', '-I/pscratch/sd/b/bobby/limo/envs/mpk/include/python3.11', '-I/global/cfs/cdirs/m4999/team16/Limo/mirage/python/mirage/../../include', '-I/global/cfs/cdirs/m4999/team16/Limo/mirage/python/mirage/../../include/mirage/persistent_kernel', '-I/global/cfs/cdirs/m4999/team16/Limo/mirage/python/mirage/../../deps/cutlass/include', '-I/global/cfs/cdirs/m4999/team16/Limo/mirage/python/mirage/../../deps/cutlass/tools/util/include', '-I/global/cfs/cdirs/m4999/team16/Limo/mirage/python/mirage/../../deps/json/include', '-DMAX_WORKER_PER_SCHEDULER=3', '-DMIRAGE_USE_CUTLASS_KERNEL=1', '-arch=native', '-shared', '-std=c++20', '-rdc=false', '-use_fast_math', '-lcuda', '-lcudart', '-lstdc++fs', '-Xcompiler=-fPIC', '--expt-relaxed-constexpr', '-o', '/tmp/tmpveqwgv37/test.cpython-311-x86_64-linux-gnu.so', '-DMPK_TARGET_CC=80', '-DMIRAGE_BACKEND_USE_CUDA', '-DMODE_OFFLINE', '-DMPK_MAX_NUM_BATCHED_REQUESTS=1', '-DMPK_MAX_NUM_BATCHED_TOKENS=512', '-DMPK_MAX_TOKENS_PER_REQUEST=512', '-DMPK_MAX_NUM_PAGES=16', '-DMPK_NUM_KV_GROUPS=1', '-DMPK_MAX_SEQ_LENGTH=512']' returned non-zero exit status 1."
+  ]
+}
