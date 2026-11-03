@@ -71,6 +71,13 @@ task types, default-off flags); everything else goes in `limo/`. See `Repo-Usage
   profiler buffer; skip NVSHMEM tensors in v1; safety from event reachability only, never observed order.
 - Why: standard static memory planning, portable to MoE/spec-decode builders and the static megakernel path.
   Modest bytes on Qwen decode, more on prefill and MoE.
+- Read first: Pisarchyk & Lee, greedy-by-size offset assignment, the simplest working planner
+  (arxiv.org/abs/2001.03288); OLLA / MODeL, ILP over lifetime and placement, the optimal baseline to compare the
+  greedy plan against (arxiv.org/abs/2210.12924); Lamprou et al., MLSys 2023, why overlap must be computed from the
+  dependency graph when tasks run in parallel, which is exactly the `verify` rule above
+  (proceedings.mlsys.org/paper_files/paper/2023/file/676d8419c61f299feb88c28b40edd3b1-Paper-mlsys2023.pdf);
+  Levental, profile tensor lifetimes then plan, the trace-based cross-check (arxiv.org/abs/2203.00448);
+  VDCores, the runtime alternative we chose not to build (arxiv.org/abs/2605.03190).
 
 ### 3.7 Weight reuse: tied embeddings and shuffled copies
 - Qwen3-0.6B and 1.7B have `tie_word_embeddings: true` (8B does not). The demo attaches `embed_tokens.weight` and a
