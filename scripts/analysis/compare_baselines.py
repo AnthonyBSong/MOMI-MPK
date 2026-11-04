@@ -15,7 +15,8 @@ block); activation_gib; cuda_graph_gib; smi_peak_gib (device-level, every proces
 bandwidth_pct (weight bytes read per token / TPOT / A100 peak, batch 1); tokens_match_eager (how many
 leading generated tokens equal the PyTorch eager run's).
 MPK runs come from configs/system/baseline_mpk_protocol.json: TTFT from mpk_proto_1tok, TPOT from the
-difference to mpk_proto_128tok.
+difference to mpk_proto_128tok. MPK's TTFT includes its kernel launch and first scheduling pass
+(column ttft_includes_kernel_launch); its TPOT, from the difference of two runs, does not.
 """
 import argparse
 import csv
@@ -31,7 +32,7 @@ MPK_PAGE, MPK_PAGES = 4096, 16
 def load(path):
     try:
         return json.load(open(path))
-    except (FileNotFoundError, json.JSONDecodeError):
+    except (OSError, json.JSONDecodeError):  # missing, or a plain file such as tables/summary.csv
         return {}
 
 
@@ -132,6 +133,7 @@ def main():
                 "bandwidth_pct": round(100 * bytes_read_per_token(model, weights) / (tpot / 1e3) / A100_BW, 1)
                 if b == 1 and weights else None,
                 "tokens_match_eager": match(o.get("token_ids")) if b == 1 else "",
+                "ttft_includes_kernel_launch": False,
             })
 
     # MPK under the same protocol: two runs give TTFT and TPOT; one batch-8 run.
@@ -162,6 +164,9 @@ def main():
                 "bandwidth_pct": round(100 * bytes_read_per_token(model, weights) / (tpot / 1e3) / A100_BW, 1)
                 if b == 1 and weights else None,
                 "tokens_match_eager": match(o.get("token_ids")) if b == 1 else "",
+                # The demo times one whole mpk() call: kernel launch, first scheduling pass, prefill in steps of
+                # 8 tokens and the first token. The engines above are timed warm, from generate() to output.
+                "ttft_includes_kernel_launch": True,
             })
 
     cols = list(dict.fromkeys(k for r in rows for k in r))

@@ -46,12 +46,12 @@ def main():
             "tokens_per_step": flag(cmd, "--max-num-batched-tokens"), "max_seq_len": flag(cmd, "--max-seq-length"),
             "split_kv": "--split-kv-cache" in cmd, "profiling": "--profiling" in cmd,
         }
-        if o:
+        if o and "latency_ms_per_token" in o:
             timed_ms = o["latency_ms_per_token"] * (o["prompt_length"] + o["generate_length"])
             row.update(prompt_len=o["prompt_length"], gen_len=o["generate_length"],
                        timed_region_ms=round(timed_ms, 1),
                        ms_per_gen_token=round(timed_ms / o["generate_length"], 3) if o["generate_length"] > 0 else "")
-        if m:
+        if m and "device_used_after_run_gib" in m:  # MPK demo runs; baselines and replays have their own tables
             row.update(wall_s=m["wall_time_s"], device_used_gib=m["device_used_after_run_gib"],
                        torch_alloc_end_gib=m["torch_allocated_end_gib"],
                        torch_peak_alloc_gib=m["torch_max_allocated_gib"],

@@ -33,4 +33,8 @@ for exp in "$@"; do
      || compgen -G "$exp/tables/mpk_proto_*" > /dev/null; then
     python "$A/compare_baselines.py" "$exp" "$exp/tables" > /dev/null && echo "compare  baseline_comparison.csv"
   fi
+  # BurstGPT replays and KV policy simulations (configs/workloads/burstgpt_qwen.json), if any.
+  if compgen -G "$exp/tables/sim_*" > /dev/null || compgen -G "$exp/tables/replay_*" > /dev/null; then
+    python "$A/compare_replays.py" "$exp" "$exp/tables" > /dev/null && echo "compare  replay_comparison.csv"
+  fi
 done

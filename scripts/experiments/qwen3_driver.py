@@ -5,6 +5,10 @@
 #   - --profiler-entries N sizes the profiler buffer. Upstream hard-codes 3000 * 128 entries, which holds about
 #     20 steps; the GPU-side profiler has no bounds check. MPK's profiling mode currently stops after the first
 #     step, so the default is enough today; the option matters once profiling covers decoding.
+#   - --prompt-lengths L1,L2,... gives each request its own synthetic prompt of that many tokens
+#     (baseline_common.synthetic_prompt_ids, seed = request index) instead of the demo prompt for all.
+#   - --kv-event-log PATH attaches MPK's KVEventLog (mirage/mpk/kv_planner.py) before compilation and, after
+#     the run, writes every KV page event (alloc, free, step boundary, move) to PATH as CSV plus a summary.
 import os as _os, sys as _sys
 _sys.path.insert(0, _os.path.join(_os.environ["MIRAGE_HOME"], "demo", "qwen3"))
 from models.modeling_qwen3 import Qwen3ForCausalLM, plan_qwen3_kv_cache
@@ -163,6 +167,9 @@ if __name__ == "__main__":
     )
 
     parser.add_argument("--split-kv-cache", action="store_true", help="Use split-kv cache")
+    parser.add_argument("--prompt-lengths", default=None,
+                        help="Limo: comma-separated synthetic prompt length per request")
+    parser.add_argument("--kv-event-log", default=None, help="Limo: write MPK's KV page events to this CSV")
     parser.add_argument("--profiler-entries", type=int, default=3000 * 128,
                         help="Limo: profiler buffer entries (uint64); upstream default 3000*128")
     args = parser.parse_args()
@@ -295,6 +302,16 @@ if __name__ == "__main__":
         for i in range(model_inputs.input_ids.shape[-1]):
             tokens[r, i] = model_inputs.input_ids[0, i]
     prompt_lengths = torch.full((total_num_requests,), model_inputs.input_ids.shape[-1], dtype=torch.int, device="cuda")
+    if args.prompt_lengths:  # Limo: one synthetic prompt length per request
+        _sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__)))
+        from baseline_common import synthetic_prompt_ids
+        _lens = [int(x) for x in args.prompt_lengths.split(",")]
+        assert len(_lens) == total_num_requests, "--prompt-lengths needs one length per request"
+        assert max(_lens) < args.max_seq_length, "every prompt must be shorter than --max-seq-length"
+        tokens.zero_()
+        for r, n in enumerate(_lens):
+            tokens[r, :n] = torch.tensor(synthetic_prompt_ids(n, seed=r), device="cuda")
+        prompt_lengths = torch.tensor(_lens, dtype=torch.int, device="cuda")
     positions = torch.arange(32768).unsqueeze(0).to(model.device)
     position_embeddings = model.model.rotary_emb(positions)
 
@@ -870,6 +887,10 @@ if __name__ == "__main__":
         with open(f"kernel_{rank}.cu", "w") as f:
             f.write(results["cuda_code"])
 
+        kv_log = None
+        if args.kv_event_log:  # Limo: record KV page events; must be attached before compilation
+            from mirage.mpk.kv_planner import KVEventLog
+            kv_log = KVEventLog(mpk, kv_plan)
         mpk.compile(output_dir=args.output_dir)
 
     # g = torch.cuda.CUDAGraph()
@@ -961,6 +982,22 @@ if __name__ == "__main__":
         ender.record()
         torch.cuda.synchronize()
         run_time = starter.elapsed_time(ender)
+        if kv_log is not None:  # Limo: dump KV page events (type 1 alloc, 2 free, 3 step boundary, 4 move)
+            import csv as _csv, json as _json
+            _ev = kv_log.log.cpu().tolist()
+            with open(args.kv_event_log, "w", newline="") as _f:
+                _w = _csv.writer(_f)
+                _w.writerow(["index", "type", "group", "request_slot", "page"])
+                for _i in range(_ev[0]):
+                    _w.writerow([_i] + _ev[4 * _i + 1: 4 * _i + 5])
+            try:
+                _summary = kv_log.verify()
+            except AssertionError as _e:
+                _summary = {"verify_failed": str(_e)}
+            _summary["events"] = _ev[0]
+            _summary["log_capacity_events"] = (len(_ev) - 1) // 4
+            with open(_os.path.splitext(args.kv_event_log)[0] + "_summary.json", "w") as _f:
+                _json.dump(_summary, _f, indent=2)
 
         print("tokens.shape = ", tokens.shape)
         for r in range(total_num_requests):

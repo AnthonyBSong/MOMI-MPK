@@ -1,0 +1,9 @@
+arrival_s,model,log_type,gpt_request_tokens,gpt_response_tokens,qwen_prompt_tokens,qwen_response_tokens,fits_512
+0.0,GPT-4,Conversation log,245,418,245,267,True
+0.0,ChatGPT,API log,72,3,72,440,True
+0.0,ChatGPT,API log,63,3,63,449,True
+0.0,ChatGPT,API log,63,3,63,449,True
+0.0,ChatGPT,API log,63,3,63,449,True
+0.0,ChatGPT,API log,60,3,60,452,True
+0.0,ChatGPT,API log,67,3,67,445,True
+0.0,ChatGPT,API log,65,3,65,447,True

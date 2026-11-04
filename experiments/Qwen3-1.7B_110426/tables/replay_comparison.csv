@@ -1,0 +1,4 @@
+run,system,sample,max_running,requests,dropped,completed,makespan_s,output_tokens_per_s,ttft_p50_ms,ttft_p95_ms,tpot_p50_ms,tpot_p95_ms,live_kv_mean,live_kv_peak,allocated_kv_mean,allocated_kv_peak,kv_granularity_tokens,kv_pool_tokens,kv_bytes_per_token,peak_pool_use_pct,unused_in_allocated_pct,simulated
+sim_mpk_kvlog,simulate_mpk,kvlog_8.csv,8,8,0,8,3.079,1103.45,401.92,989.728,4.941,5.024,1604.0,3097,23434.5,32768,4096,65536,114688,50.0,93.16,True
+sim_mpk_peak60,simulate_mpk,window_peak_10min.csv,8,332,37,332,69.599,20.93,4598.624,9482.496,5.024,5.024,175.5,531,4544.4,12288,4096,65536,114688,18.75,96.14,True
+sim_mpk_typical,simulate_mpk,window_typical_10min.csv,8,25,20,25,60.348,33.24,165.363,270.438,4.023,4.542,251.8,861,4690.2,12288,4096,65536,114688,18.75,94.63,True

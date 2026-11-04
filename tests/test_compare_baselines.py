@@ -46,6 +46,7 @@ def test_rows_for_every_system(tmp_path):
                                                    "latency_ms_per_token": lat, "token_ids": [1, 2, 3, 4]}),
             m=("tables", "metrics.json", {"model_param_gib": 1.11}))
 
+    (exp / "tables" / "summary.csv").write_text("run\n")   # a plain file next to the run folders
     subprocess.check_call([sys.executable, SCRIPT, str(exp), str(tmp_path / "out")], stdout=subprocess.DEVNULL)
     rows = {r["run"]: r for r in csv.DictReader(open(tmp_path / "out" / "baseline_comparison.csv"))}
     assert rows["pt_eager"]["smi_peak_gib"] == "4.0" and rows["pt_eager"]["tokens_match_eager"] == "4"

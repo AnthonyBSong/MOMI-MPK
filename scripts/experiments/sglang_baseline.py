@@ -59,6 +59,11 @@ def main():
     kv_per_tok = bc.kv_bytes_per_token(args.model)
     internal = (info.get("internal_states") or [{}])[0] if isinstance(info, dict) else {}
     cap = internal.get("max_total_num_tokens") or info.get("max_total_num_tokens")
+    if not (info.get("page_size") or internal.get("page_size")):
+        m["notes"].append("page_size missing from get_server_info(); assumed 1 (SGLang's default)")
+    if cap is None:
+        m["notes"].append("max_total_num_tokens missing from get_server_info(); compare_baselines.py reads it "
+                          "from the run log")
     m["memory"].update(
         kv_bytes_per_token=kv_per_tok, kv_capacity_tokens=cap,
         kv_pool_gib=bc.gib(cap * kv_per_tok) if cap else None,

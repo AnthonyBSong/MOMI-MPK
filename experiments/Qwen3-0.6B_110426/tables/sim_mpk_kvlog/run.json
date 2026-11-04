@@ -1,0 +1,20 @@
+{
+  "config": "configs/workloads/burstgpt_qwen.json",
+  "run": "sim_mpk_kvlog",
+  "model": "Qwen/Qwen3-0.6B",
+  "system": "replay_sim",
+  "command": "/pscratch/sd/b/bobby/limo/envs/mpk/bin/python /global/cfs/cdirs/m4999/team16/Limo/scripts/experiments/replay_burstgpt.py --backend simulate --model Qwen/Qwen3-0.6B --sample data/burstgpt/qwen/kvlog_8.csv --policy mpk --step-ms-base 2.27 --step-ms-per-token 0.139 --metrics /global/cfs/cdirs/m4999/team16/Limo/experiments/Qwen3-0.6B_110426/tables/sim_mpk_kvlog/metrics.json --requests-out /global/cfs/cdirs/m4999/team16/Limo/experiments/Qwen3-0.6B_110426/tables/sim_mpk_kvlog/requests.csv --timeline-out /global/cfs/cdirs/m4999/team16/Limo/experiments/Qwen3-0.6B_110426/tables/sim_mpk_kvlog/kv_timeline.csv",
+  "env_overrides": {},
+  "exit_code": 0,
+  "wall_time_s": 5.4,
+  "date": "2026-11-04T14:34:35",
+  "host": "login33",
+  "slurm_job_id": null,
+  "gpu": null,
+  "mirage_commit": "4d09bbadc465b50e9bc014095305c76d804da421",
+  "limo_commit": "067be423169fb025629dcead6f08a0367638aef5",
+  "raw_outputs": {
+    "tgraphs": "experiments/Qwen3-0.6B_110426/tgraphs/sim_mpk_kvlog",
+    "traces": "experiments/Qwen3-0.6B_110426/traces/sim_mpk_kvlog"
+  }
+}

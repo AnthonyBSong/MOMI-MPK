@@ -55,3 +55,33 @@ the profiler buffer's header. The scheduler overwrites the worker count, so MPK'
 `KeyError((12, 0))` on every run. The proper fix belongs in the GPU code: give the scheduler its own header or
 buffer region. It is a good candidate for a fork commit together with the planned change that records each task's
 id in the profiler.
+
+## 2026-11-04: One measurement protocol for every serving-system baseline (Bobby Zhang)
+Decision: MPK, a PyTorch ladder, vLLM and SGLang are compared under one protocol (`scripts/experiments/
+baseline_common.py`): the same 39 prompt token ids, greedy decoding, end-of-sequence ignored, 128 generated
+tokens, time to first token and time per output token measured separately, three repeats after a warm-up, and
+the same memory breakdown. The PyTorch ladder uses one model implementation (HuggingFace Qwen3 with a static KV
+cache) in four modes (eager, fusion only, CUDA graph only, both), so each step adds exactly one technique. vLLM
+and SGLang each run as shipped, with a KV pool the size of MPK's, and without CUDA graphs. MPK is measured again
+under the protocol rather than reusing the week-1 numbers.
+Why: the week-1 PyTorch path was an unoptimized eager loop with a host synchronization in every layer, and the
+week-1 runs stopped at end-of-sequence with different output lengths, so speed-ups against it overstate MPK. A
+ladder that adds one technique at a time shows which technique accounts for which part of the gap, and matched
+KV pools separate allocation policy from pool size.
+
+## 2026-11-04: MPK's KV behaviour on BurstGPT traffic is simulated and checked against its KV page log (Bobby Zhang)
+Decision: vLLM and SGLang replay BurstGPT requests on the GPU with each request's own prompt length, output
+length and arrival time. MPK's KV policy (4096-token pages, 16 pages, 8 requests, 8 tokens per step) is replayed
+in a CPU simulator instead, and one real MPK run with its KV page event log on (`mpk_kvlog`) checks the
+simulator: number of steps, pages per request, when pages are freed.
+Why: MPK has no per-request output length; a request stops only at end-of-sequence or at the kernel-wide maximum
+length, so it cannot reproduce BurstGPT's response lengths. Adding a per-request generation limit would be a
+change on the MPK fork. Simulating the policy keeps the KV analysis possible now and costs no GPU time.
+
+## 2026-11-04: BurstGPT counts are used as Qwen counts; samples come from the first file; long requests are dropped (Bobby Zhang)
+Decision: BurstGPT's token counts (OpenAI's `cl100k_base`) are used unchanged as Qwen3 token counts. Samples come
+from file 1. Replays drop requests longer than 512 tokens in total (`--fit drop`); `--fit clip` is available.
+Why: measured on the same English text, Qwen3 needs 1.00 to 1.05 times as many tokens as `cl100k_base`
+(Chinese: about 0.63, reported as a sensitivity case because the trace's language mix is unknown). File 1 has
+the longest requests of the three files, so it is the more demanding sample for the KV cache. Dropping keeps
+every replayed request's real length; 512 is the maximum length our MPK runs use.

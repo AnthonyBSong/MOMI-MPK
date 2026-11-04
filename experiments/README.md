@@ -16,6 +16,11 @@ Results only. Layout: `<model>_<MMDDYY>/<kind>/<run>/` with kind in tgraphs, tra
 Run names used so far: `torch` (PyTorch path, no MPK); `mpk_8tok`, `mpk_64tok`, `mpk_512tok` (MPK with at most 8, 64 or
 512 tokens per step); `mpk_8tok_prof` (MPK with its profiler); `mpk_8tok_guids` (MPK, recording tensor guids);
 `mpk_splitkv_*` (split-KV attention attempts).
+Serving-system baselines (configs/system/baseline_*.json): `mpk_proto_*` (MPK under the shared protocol), `pt_*`
+(PyTorch ladder), `vllm_*` and `sglang_*` (each with `default`, `mpk_kv`, `eager`); their tables also include
+`baseline_comparison.csv`. BurstGPT replays (configs/workloads/burstgpt_qwen.json): `replay_vllm_*`,
+`replay_sglang_*`, `sim_mpk_*` (KV policy simulator, CPU only) and `mpk_kvlog` (MPK's KV page log); each has
+`requests.csv` and `kv_timeline.csv`, and the folder has `replay_comparison.csv`.
 
 `tables/summary.csv` collects all runs of a folder. Raw files for the shared runs live in the Perlmutter clone at
 `/global/cfs/cdirs/m4999/team16/Limo/experiments/`.

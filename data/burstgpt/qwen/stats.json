@@ -1,11 +1,13 @@
 {
-  "source": "BurstGPT v2.0, BurstGPT_without_fails_1.csv (first two months, successful requests only)",
+  "source": "BurstGPT v2.0, BurstGPT_without_fails_1.csv (samples and the statistics below)",
   "qwen_conversion": {
     "ratio": 1.0,
     "measured_qwen_over_gpt": {
       "english_prose": 1.002,
       "python_code": 1.001,
-      "technical_markdown": 1.05
+      "technical_markdown": 1.05,
+      "chinese_novel_journey_to_the_west": 0.635,
+      "chinese_novel_dream_of_the_red_chamber": 0.619
     }
   },
   "requests": 1404294,
@@ -120,5 +122,190 @@
     "day": 36,
     "hour_of_day": 10,
     "requests": 45
+  },
+  "if_chinese_ratio": {
+    "ratio": 0.627,
+    "prompt_tokens": {
+      "p1": 18,
+      "p10": 48,
+      "p25": 89,
+      "p50": 164,
+      "p75": 485,
+      "p90": 1144,
+      "p95": 1546,
+      "p99": 2125,
+      "mean": 389.8,
+      "max": 18600
+    },
+    "response_tokens": {
+      "p1": 1,
+      "p10": 2,
+      "p25": 4,
+      "p50": 23,
+      "p75": 85,
+      "p90": 173,
+      "p95": 292,
+      "p99": 944,
+      "mean": 78.7,
+      "max": 4587
+    },
+    "fits_in_total_tokens": {
+      "512": 73.35,
+      "1024": 84.83,
+      "2048": 97.49,
+      "4096": 99.98,
+      "32768": 100.0
+    }
+  },
+  "per_file": {
+    "BurstGPT_without_fails_1.csv": {
+      "requests": 1404294,
+      "duration_days": 61.0,
+      "mean_rps": 0.266,
+      "interarrival_cv": 13.21,
+      "by_model": {
+        "ChatGPT": 1189167,
+        "GPT-4": 215127
+      },
+      "by_log_type": {
+        "Conversation log": 145707,
+        "API log": 1258587
+      },
+      "prompt_tokens": {
+        "p1": 29,
+        "p10": 76,
+        "p25": 142,
+        "p50": 262,
+        "p75": 773,
+        "p90": 1824,
+        "p95": 2466,
+        "p99": 3389,
+        "mean": 621.6,
+        "max": 29665
+      },
+      "response_tokens": {
+        "p1": 1,
+        "p10": 3,
+        "p25": 7,
+        "p50": 36,
+        "p75": 136,
+        "p90": 276,
+        "p95": 466,
+        "p99": 1506,
+        "mean": 125.5,
+        "max": 7315
+      },
+      "fits_in_total_tokens": {
+        "512": 61.69,
+        "1024": 77.38,
+        "2048": 87.88,
+        "4096": 99.66,
+        "32768": 100.0
+      }
+    },
+    "BurstGPT_without_fails_2.csv": {
+      "requests": 3784213,
+      "duration_days": 60.0,
+      "mean_rps": 0.73,
+      "interarrival_cv": 40.75,
+      "by_model": {
+        "ChatGPT": 3696864,
+        "GPT-4": 87349
+      },
+      "by_log_type": {
+        "Conversation log": 79445,
+        "API log": 3704768
+      },
+      "prompt_tokens": {
+        "p1": 68,
+        "p10": 161,
+        "p25": 192,
+        "p50": 216,
+        "p75": 257,
+        "p90": 412,
+        "p95": 559,
+        "p99": 1053,
+        "mean": 261.8,
+        "max": 31407
+      },
+      "response_tokens": {
+        "p1": 1,
+        "p10": 7,
+        "p25": 7,
+        "p50": 7,
+        "p75": 28,
+        "p90": 69,
+        "p95": 162,
+        "p99": 482,
+        "mean": 35.8,
+        "max": 12472
+      },
+      "fits_in_total_tokens": {
+        "512": 90.33,
+        "1024": 98.21,
+        "2048": 99.58,
+        "4096": 99.92,
+        "32768": 100.0
+      }
+    },
+    "BurstGPT_without_fails_3.csv": {
+      "requests": 4956058,
+      "duration_days": 110.0,
+      "mean_rps": 0.521,
+      "interarrival_cv": 17.23,
+      "by_model": {
+        "GPT-4": 754536,
+        "ChatGPT": 4201522
+      },
+      "by_log_type": {
+        "Conversation log": 231761,
+        "API log": 4724297
+      },
+      "prompt_tokens": {
+        "p1": 23,
+        "p10": 129,
+        "p25": 182,
+        "p50": 340,
+        "p75": 449,
+        "p90": 884,
+        "p95": 1464,
+        "p99": 3482,
+        "mean": 515.6,
+        "max": 125591
+      },
+      "response_tokens": {
+        "p1": 2,
+        "p10": 5,
+        "p25": 7,
+        "p50": 14,
+        "p75": 81,
+        "p90": 144,
+        "p95": 351,
+        "p99": 912,
+        "mean": 83.9,
+        "max": 5383
+      },
+      "fits_in_total_tokens": {
+        "512": 75.33,
+        "1024": 89.75,
+        "2048": 96.16,
+        "4096": 98.98,
+        "32768": 99.97
+      }
+    }
+  },
+  "kvlog_8": {
+    "prompt_tokens": [
+      245,
+      72,
+      63,
+      63,
+      63,
+      60,
+      67,
+      65
+    ],
+    "total_tokens_each": 512,
+    "note": "MPK cannot stop a request early, so each runs to the total length"
   }
 }

@@ -22,13 +22,6 @@
       ]
     },
     {
-      "name": "pt_fusion",
-      "args": [
-        "--mode",
-        "fusion"
-      ]
-    },
-    {
       "name": "pt_cudagraph",
       "args": [
         "--mode",
@@ -36,11 +29,20 @@
       ]
     },
     {
+      "name": "pt_fusion",
+      "args": [
+        "--mode",
+        "fusion"
+      ],
+      "timeout_s": 1200
+    },
+    {
       "name": "pt_fusion_cudagraph",
       "args": [
         "--mode",
         "fusion_cudagraph"
-      ]
+      ],
+      "timeout_s": 1200
     }
   ],
   "timeout_s": 900
