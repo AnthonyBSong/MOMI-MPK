@@ -12,14 +12,14 @@ Why: keeps `mirage/` upgradable and read-only, keeps our code reviewable in one 
 seam makes pooled allocation possible without rebuilding MPK's C++ library.
 
 ## 2026-11-02: MPK changes go on a team fork branch, not patch files; placement by the upstream test
-Decision: supersedes the patch-file rule above. `mirage/` is a clone of the team fork
+Decision: supersedes the patch-file rule above. `mirage/` is a submodule of the team fork
 `git@github.com:AnthonyBSong/mirage.git`, branch `limo` off
-upstream `4d09bba` (submodule once the fork exists). Small MPK changes are allowed as focused, default-off commits
+upstream `4d09bba` (made a submodule 2026-11-04). Small MPK changes are allowed as focused, default-off commits
 on that branch. Placement test: if upstream would accept the change without knowing Limo exists (hook points,
 profiler task id, gather task, optional flags) it goes on the fork; otherwise it goes in `limo/`. Import direction
 stays Limo calls MPK; MPK runs Limo code only through a generic callback Limo passes in. The lifetime pass is
 prototyped in `limo/` and ported to the fork as a compile stage only after it works. `patches/` is removed.
-Why: patch files are painful past one or two changes, and uncommitted edits in the gitignored `mirage/` are lost on
+Why: patch files are painful past one or two changes, and uncommitted edits in `mirage/` are not tracked by Limo and are lost on
 re-clone. A fork branch keeps every change reviewable as a commit and diffable against upstream in one command.
 Default-off keeps baselines equal to upstream. Having MPK import Limo would create a circular dependency on an
 untracked directory and break the upstream demo when Limo is absent.

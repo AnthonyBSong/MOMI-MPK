@@ -1,6 +1,3 @@
-# MPK team fork (re-cloned by scripts/setup at the pinned fork commit)
-mirage/
-
 # Build / compiled artifacts
 *.so
 *.o

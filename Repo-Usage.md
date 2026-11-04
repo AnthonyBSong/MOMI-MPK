@@ -34,7 +34,7 @@ Limo/
 - Code, configs, results and figures live in separate top-level folders. A script never writes into its own folder.
 - Everything in `experiments/` and `figures/` is regenerable from `configs/` + `scripts/`. If it is not, it is a bug.
 - MPK changes are small, focused commits on the fork's `limo` branch, never uncommitted edits in `mirage/`
-  (the folder is gitignored, so such edits are lost on re-clone). Setup pins the fork commit.
+  (`mirage/` is a submodule; move the pin with `git add mirage` after the fork commit lands).
 - One README per folder that needs explaining (`scripts/`, `limo/`, `docs/`).
 
 ### How Limo relates to MPK

@@ -115,8 +115,8 @@ Take prompt/decode lengths from BurstGPT distributions where possible.
 - Build and run the Qwen3-0.6B demo on A100 with `--use-mirage --profiling`; confirm the Ampere task set covers it.
 - Profiler buffer size (3000 x 128 entries in the demo) may overflow at matrix sizes; CSV export raises on overflow.
 - Confirm the byte estimates in 3.4, 3.7 and 3.8 against `kernel_{rank}.cu` and the 3.1 table.
-- Create the team fork and its `limo` branch off `4d09bba`; make `mirage/` a submodule of it (or keep the clone
-  script pin if submodules cause friction). Until then `mirage/` is a plain gitignored clone of upstream.
+- Done 2026-11-04: team fork with `limo` branch off `4d09bba`; `mirage/` is a submodule of it pinned at that
+  commit (`git submodule update --init --recursive` after cloning Limo).
 
 Status on 2026-11-03 (Bobby Zhang), measured on one A100-40GB with MPK at upstream commit `4d09bba`:
 - Done: Qwen3-0.6B, Qwen3-1.7B and Qwen3-8B (bfloat16) run with MPK, with and without the profiler. MPK's A100 task

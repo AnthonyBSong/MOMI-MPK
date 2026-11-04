@@ -4,7 +4,7 @@ Idempotent machine setup: Perlmutter modules, conda env, clone the MPK team fork
 |---|---|
 | `env.sh` | **source** before any work: modules, conda env, `MIRAGE_HOME`, `HF_HOME`, `umask 002` |
 | `create_env.sh` | conda env (Python 3.11) at `$LIMO_ENV` from `requirements-lock.txt` (torch 2.8.0 built for CUDA 12.8) |
-| `clone_mirage.sh` | clone `AnthonyBSong/mirage` branch `limo` into `mirage/` at the commit in `pins.env` |
+| `clone_mirage.sh` | check out the `mirage/` submodule (`AnthonyBSong/mirage` branch `limo`) at the commit pinned by the gitlink, with nested submodules |
 | `build_mirage.sh` | `pip install -e mirage --no-deps`; reuses an existing build; fails unless both Rust libraries and the runtime library exist |
 | `download_models.sh` | the models listed in `configs/models/*.json` into `$HF_HOME` |
 
