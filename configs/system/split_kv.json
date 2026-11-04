@@ -1,0 +1,45 @@
+{
+  "name": "split_kv",
+  "description": "Size of the split-KV attention scratch buffers (lse and attn_out_tmp) as tokens per step and context length change. Qwen3-0.6B only, because the scratch size depends on the number of query heads and the head size, which Qwen3-0.6B and Qwen3-1.7B share (16 heads of 128). All three runs FAIL on an A100: MPK raises 'Unsupported target CC: 80' for split-KV attention. They are kept so the failure is recorded; the scratch sizes are read from the other runs' generated code, where the buffers are allocated but unused.",
+  "models": [
+    "Qwen/Qwen3-0.6B"
+  ],
+  "common_args": [
+    "--max-num-batched-requests",
+    "1",
+    "--use-mirage",
+    "--split-kv-cache"
+  ],
+  "runs": [
+    {
+      "name": "mpk_splitkv_8tok_seq512",
+      "args": [
+        "--max-num-batched-tokens",
+        "8",
+        "--max-seq-length",
+        "512"
+      ],
+      "tgraph": true
+    },
+    {
+      "name": "mpk_splitkv_512tok_seq512",
+      "args": [
+        "--max-num-batched-tokens",
+        "512",
+        "--max-seq-length",
+        "512"
+      ],
+      "tgraph": true
+    },
+    {
+      "name": "mpk_splitkv_8tok_seq4096",
+      "args": [
+        "--max-num-batched-tokens",
+        "8",
+        "--max-seq-length",
+        "4096"
+      ],
+      "tgraph": true
+    }
+  ]
+}

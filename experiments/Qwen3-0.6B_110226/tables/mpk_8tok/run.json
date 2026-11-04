@@ -1,0 +1,22 @@
+{
+  "config": "configs/workloads/week1_baseline.json",
+  "run": "mpk_8tok",
+  "model": "Qwen/Qwen3-0.6B",
+  "command": "/pscratch/sd/b/bobby/limo/envs/mpk/bin/python /global/cfs/cdirs/m4999/team16/Limo/scripts/experiments/run_measured.py --script /global/cfs/cdirs/m4999/team16/Limo/scripts/experiments/qwen3_driver.py --metrics /global/cfs/cdirs/m4999/team16/Limo/experiments/Qwen3-0.6B_110226/tables/mpk_8tok/metrics.json --label 'Qwen3-0.6B mpk_8tok' -- --model Qwen/Qwen3-0.6B --max-seq-length 512 --max-num-batched-tokens 8 --max-num-batched-requests 1 --use-mirage --save-tokens /global/cfs/cdirs/m4999/team16/Limo/experiments/Qwen3-0.6B_110226/tables/mpk_8tok/output.json --output-dir /global/cfs/cdirs/m4999/team16/Limo/experiments/Qwen3-0.6B_110226/tgraphs/mpk_8tok",
+  "env_overrides": {
+    "MIRAGE_DUMP_ANNOTATED_GRAPH": "1"
+  },
+  "exit_code": 0,
+  "wall_time_s": 75.3,
+  "date": "2026-11-02T20:59:17",
+  "host": "nid001585",
+  "slurm_job_id": "60726683",
+  "gpu": "NVIDIA A100-SXM4-40GB",
+  "mirage_commit": "4d09bbadc465b50e9bc014095305c76d804da421",
+  "limo_commit": "0ab6f515a8be99564603a2620acf59add80a9c05",
+  "raw_outputs": {
+    "tgraphs": "experiments/Qwen3-0.6B_110226/tgraphs/mpk_8tok",
+    "traces": "experiments/Qwen3-0.6B_110226/traces/mpk_8tok"
+  },
+  "note": "run folder renamed from the 'mpk_T<N>' naming on 2026-11-03; paths above use the new names"
+}

@@ -1,0 +1,75 @@
+{
+  "num_tasks": 8492,
+  "tasks_by_type": {
+    "LINEAR": 4576,
+    "LINEAR_WITH_RESIDUAL": 1792,
+    "SILU_MUL": 1344,
+    "RMS_NORM": 456,
+    "PAGED_ATTENTION_1": 224,
+    "ARGMAX_PARTIAL": 96,
+    "TERMINATE": 1,
+    "BEGIN_TASK_GRAPH": 1,
+    "EMBEDDING": 1,
+    "ARGMAX_REDUCE": 1
+  },
+  "num_events": 1838,
+  "events_by_type": {
+    "EVENT_TERMINATION": 1,
+    "EVENT_LAUNCH_DEPENDENT_TASKS": 1,
+    "EVENT_EMPTY": 1835,
+    "EVENT_END_OF_TASK_GRAPH": 1
+  },
+  "num_first_tasks": 1,
+  "num_tensors_referenced": 298,
+  "cudaMalloc_total_gib": 1.7529,
+  "cudaMalloc_by_category_mib": {
+    "intermediate": 3.008,
+    "shuffled_weight_copy": 1792.0
+  },
+  "intermediate_buffers_mib": {
+    "argmax_in": 2.344,
+    "mlp_mid": 0.188,
+    "silu_mul_out": 0.094,
+    "attn_in": 0.062,
+    "attn_out_tmp": 0.062,
+    "embed_out": 0.031,
+    "rmsnorm_out": 0.031,
+    "attn_out": 0.031,
+    "attn_proj_out": 0.031,
+    "all_reduce_buf": 0.031,
+    "attn_allreduce_out": 0.031,
+    "mlp_out": 0.031,
+    "mlp_final": 0.031,
+    "argmax_part_index": 0.006,
+    "argmax_part_value": 0.001,
+    "lse": 0.001
+  },
+  "num_shuffled_weight_copies": 56,
+  "dead_buffers": [
+    "all_reduce_buf",
+    "attn_allreduce_out",
+    "attn_out_tmp",
+    "lse",
+    "mlp_final"
+  ],
+  "split_kv_scratch": {
+    "mib": 0.063,
+    "used": false
+  },
+  "kernel_config": {
+    "max_seq_length": 512,
+    "max_num_batched_requests": 1,
+    "max_num_batched_tokens": 8,
+    "max_num_pages": 16,
+    "page_size": 4096,
+    "cuda_cc": 80
+  },
+  "guid_map_check": "ok",
+  "annotated_graph": {
+    "layers": 229,
+    "edges": 285,
+    "residuals_stripped": 56,
+    "fork_groups": 0,
+    "join_groups": 0
+  }
+}

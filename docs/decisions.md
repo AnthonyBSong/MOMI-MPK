@@ -31,3 +31,27 @@ Why: intermediate lifetimes are microseconds and KV page lifetimes are whole req
 reclaimed on the next write; a static plan recovers the same bytes without a runtime allocator (VDCores is the
 citation for the alternative). The elastic arena needs pointer indirection in the kernel for a gain we have not
 measured; 3.3 quantifies it and it returns to the plan only if large at the T we run.
+
+## 2026-11-02: Shared install on CFS `team16/`, one Python env per person, A100-40GB only, MPK built unmodified (Bobby Zhang)
+Decision: the team's Perlmutter install is `/global/cfs/cdirs/m4999/team16/`: the `Limo/` clone with the built
+`mirage/` inside, and the model cache `hf_cache/`. `./project.sh setup` creates it. Each person's conda env lives
+at `$SCRATCH/limo/envs/mpk`; the same setup command creates it and reuses the shared MPK build. Experiments request
+`-C "gpu&hbm40g"`. `mirage/` is built exactly at the pinned commit, with its CMake GPU architecture list untouched.
+The run driver is a copy of the demo's `demo.py` whose only change is a `--profiler-entries` option.
+Why:
+- `/global/common/software/m4999` is full, and a personal `$SCRATCH` cannot be read by teammates.
+- A conda env on CFS works on login nodes (6 s import) but costs about 40 s per `import torch, transformers, mirage`
+  on a GPU node. We measured this in a GPU session on November 2 and cancelled it after 7 min 45 s. So only the env
+  moved to the fast scratch file system.
+- Without `hbm40g` the shared queue once gave us an 80 GB A100, whose faster memory would change decode latency.
+- Editing CMake inside `mirage/` would break the rule that MPK changes only happen as commits on the fork.
+
+## 2026-11-02: MPK profiler export bug worked around in `scripts/analysis/`, not on the fork (Bobby Zhang)
+Decision: `export_profiler_trace.py` re-exports the saved raw profiler buffer, reading the real worker count from
+the events and skipping events whose begin or end was overwritten, instead of patching MPK's
+`profiler_persistent.py` on the fork.
+Why: on the A100, MPK starts a scheduler kernel with 12 blocks next to the 96-block worker kernel, and both write
+the profiler buffer's header. The scheduler overwrites the worker count, so MPK's exporter fails with
+`KeyError((12, 0))` on every run. The proper fix belongs in the GPU code: give the scheduler its own header or
+buffer region. It is a good candidate for a fork commit together with the planned change that records each task's
+id in the profiler.

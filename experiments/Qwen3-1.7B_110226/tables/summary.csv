@@ -1,0 +1,7 @@
+run,exit,gpu,mode,tokens_per_step,max_seq_len,split_kv,profiling,tasks,events,cudamalloc_gib,intermediate_mib,shuffled_mib,argmax_in_mib,split_kv_scratch_mib,split_kv_used,dead_buffers,ag_layers,ag_edges,prompt_len,gen_len,timed_region_ms,ms_per_gen_token,wall_s,device_used_gib,torch_alloc_end_gib,torch_peak_alloc_gib,torch_reserved_gib,param_gib,prof_steps,prof_span_ms,prof_paired_events
+mpk_512tok,1,NVIDIA A100-SXM4-40GB,mpk,512,512,False,False,37220,1838,1.938,192.531,1792.0,150.0,4.062,False,all_reduce_buf attn_allreduce_out attn_out_tmp lse mlp_final,229,285,,,,,,,,,,,,,
+mpk_64tok,1,NVIDIA A100-SXM4-40GB,mpk,64,512,False,False,11684,1838,1.7735,24.066,1792.0,18.75,0.508,False,all_reduce_buf attn_allreduce_out attn_out_tmp lse mlp_final,229,285,,,,,,,,,,,,,
+mpk_8tok,0,NVIDIA A100-SXM4-40GB,mpk,8,512,False,False,8492,1838,1.7529,3.008,1792.0,2.344,0.063,False,all_reduce_buf attn_allreduce_out attn_out_tmp lse mlp_final,229,285,39,318,1234.1,3.881,72.91,14.2383,10.8151,10.8405,11.9512,3.2048,,,
+mpk_8tok_guids,0,NVIDIA A100-SXM4-40GB,mpk,8,512,False,False,8492,1838,1.7529,3.008,1792.0,2.344,0.063,False,all_reduce_buf attn_allreduce_out attn_out_tmp lse mlp_final,229,285,39,313,1212.7,3.874,77.39,14.2383,10.8151,10.8405,11.9512,3.2048,,,
+mpk_8tok_prof,0,NVIDIA A100-SXM4-40GB,mpk,8,512,False,True,,,,,,,,,,,,39,0,1034.4,,70.18,14.2383,10.9343,10.9343,11.9512,3.2048,1,4.878,10327
+torch,0,NVIDIA A100-SXM4-40GB,torch,8,512,False,False,,,,,,,,,,,,39,392,10277.9,26.219,28.64,11.8965,10.2294,10.7854,11.3691,3.2048,,,

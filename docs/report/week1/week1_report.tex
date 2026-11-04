@@ -1,0 +1,283 @@
+\documentclass[10pt]{article}
+\usepackage[margin=0.9in]{geometry}
+\usepackage{graphicx,booktabs,amssymb,xcolor,array,tabularx,enumitem,float}
+\usepackage[hidelinks]{hyperref}
+\usepackage[font=small,labelformat=empty,labelsep=none]{caption}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\definecolor{ok}{HTML}{008300}
+\newcommand{\done}{\textcolor{ok}{\checkmark\ done}}
+\newcommand{\nottask}{\textcolor{gray}{next week}}
+\setlist{itemsep=1pt,topsep=2pt}
+\setlength{\parskip}{3pt}\setlength{\parindent}{0pt}\sloppy
+\setcounter{secnumdepth}{0}
+
+\title{\vspace{-1.2cm}CS5470 Team 16 (Limo): Week 1 Report\\[2pt]
+\large Perlmutter setup, MPK build, Qwen3 GPU baseline, task-graph extraction}
+\author{Bobby Zhang}
+\date{November 3, 2026}
+
+\begin{document}
+\maketitle
+\vspace{-0.6cm}
+
+\section{Summary}
+All five week-1 tasks assigned to me in the proposal are done, and so are the week-1 items the team's planning
+document asks for. All three planned models were run in bfloat16 on one NVIDIA A100 with 40\,GB of memory. The MPK megakernel
+generates tokens 11.7 times faster than the PyTorch path for Qwen3-0.6B, 6.8 times faster for Qwen3-1.7B and 2.5
+times faster for Qwen3-8B, which fits on the card with 3.9\,GiB to spare. Every gigabyte of GPU memory is accounted
+for. MPK's own intermediate buffers are tiny, about 3--4\,MiB when 8 tokens are processed per step. The large regions
+that are allocated but idle are the 7--9\,GiB KV cache pool and 0.8--9.6\,GiB of duplicated weights: together, half
+to three quarters of MPK's GPU memory could be released without changing any computation. Three MPK limitations on
+the A100 affect the team's plan: 64 or more tokens per step do not compile, split-KV attention is not supported, and
+profiling stops after the first step.
+
+All code, configuration files and result tables are in the Limo repository: scripts under \texttt{scripts/}, results
+under \url{experiments/Qwen3-0.6B_110226/}, \url{experiments/Qwen3-1.7B_110226/} and \url{experiments/Qwen3-8B_110226/}. The raw task graphs, generated
+CUDA code and profiler traces are in the shared clone on Perlmutter, \url{/global/cfs/cdirs/m4999/team16/Limo/experiments/}.
+
+\section{Completion checklist}
+
+\begin{table}[H]\centering\small
+\caption{Tasks assigned to me in the proposal timeline for October 27 -- November 2.}
+\begin{tabularx}{\linewidth}{@{}l l Y@{}}\toprule
+Task & Status & What exists now \\\midrule
+Set up Perlmutter & \done & \texttt{./project.sh setup} builds everything; the repository clone, MPK build and model files are shared on CFS under \texttt{team16/}; each person has their own Python environment on \texttt{\$SCRATCH} \\
+Compile MPK & \done & the team fork \texttt{AnthonyBSong/mirage}, branch \texttt{limo}, identical to upstream MPK commit \texttt{4d09bba}, built without any local change \\
+Run dense model & \done & Qwen3-0.6B, Qwen3-1.7B and Qwen3-8B in bfloat16, through both the PyTorch path and MPK, all runs successful \\
+Record GPU baseline & \done & time per token, GPU memory broken down item by item, and GPU memory sampled every 100\,ms \\
+Extract task graph & \done & MPK's task graph, its generated CUDA code and its operator-graph dump, for 8, 64 and 512 tokens per step \\\bottomrule
+\end{tabularx}
+\end{table}
+
+\begin{table}[H]\centering\small
+\caption{Week-1 items requested by the team's planning document (\texttt{PLANNING.md}) and repository rules (\texttt{Repo-Usage.md}).}
+\begin{tabularx}{\linewidth}{@{}Y l Y@{}}\toprule
+Request & Status & Result \\\midrule
+Run Qwen3-0.6B on the A100 with MPK and its profiler; check that MPK's A100 tasks cover the model & \done & covered at 8 tokens per step \\
+Check whether the profiler buffer overflows & \done & it cannot: profiling stops after the first step; the crash seen is a different bug, worked around \\
+Check the planned byte estimates for the last-token logits gather, the weight-reuse idea and the split-KV scratch against MPK's generated code & \done & all three confirmed by measurement \\
+Team fork with a \texttt{limo} branch, pinned & \done & fork created by Anthony; the setup script pins the commit \\
+Collect the task graph, generated CUDA code and operator-graph dump & \done & saved for every MPK run \\
+Classify every allocation (weights, copies, KV cache, intermediates) & \done & memory breakdown below, plus one row per tensor in \texttt{tensors.csv} \\
+Name / guid / purpose table for every tensor & \done & \texttt{tensors.csv}; every tensor has its MPK guid; operator-graph edges are named in \texttt{annotated\_edges.csv} \\
+Save MPK task graphs for every experiment & \done & the run script saves them for any configured run \\
+Buffer lifetimes and peak-live-memory bound & \nottask & owned by Anthony and Aiden; the inputs above are ready \\
+Repository rules: folder layout, one \texttt{run.json} per run, numbers traceable to result folders, decisions logged, a CPU test & \done & followed \\
+Read the team's MPK-internals notes first & \done & read; consistent with our findings; they confirm MPK launches the scheduler as a separate kernel, the cause of the profiler-header bug; their event-type numbers are out of date (900--911 in the code) \\\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Setup}
+\begin{itemize}
+\item \textbf{GPU:} NVIDIA A100-SXM4-40GB, requested with \texttt{-C "gpu\&hbm40g"}. Without that, the shared queue once
+gave us an 80\,GB A100, whose faster memory would change the latency numbers.
+\item \textbf{Models:} Qwen3-0.6B, Qwen3-1.7B and Qwen3-8B in bfloat16, the 16-bit floating-point format the models
+ship in (2 bytes per number).
+\item \textbf{Software:} Python 3.11, torch 2.8.0 built for CUDA 12.8, transformers 4.57.1, CUDA 12.9 and gcc 14,
+with all package versions pinned.
+\item \textbf{Workload:} one request with greedy decoding and the demo's default prompt (39 tokens after the chat
+template). At most 512 tokens in total, generation stops at the end-of-sequence token, MPK processes at most 8 tokens
+per step (its \texttt{max\_num\_batched\_tokens} setting), and the KV cache pool is 16 pages of 4096 tokens.
+\end{itemize}
+Three setup problems were found, and the setup scripts now handle them:
+\begin{itemize}
+\item Perlmutter's default C compiler command links CUDA 13 libraries into MPK's Rust build helpers.
+\item The project's shared software space is full.
+\item A Python environment on the shared CFS file system needs about 40\,s just to import torch on a GPU node, so
+environments live on each person's \texttt{\$SCRATCH}.
+\end{itemize}
+
+\section{Results}
+
+\subsection{Time per generated token}
+\begin{figure}[H]\centering
+\includegraphics[width=0.72\linewidth]{../../../figures/week1/fig_latency.pdf}
+\caption{Milliseconds per generated token, lower is better. The demo times the two paths slightly differently: the
+PyTorch timer starts after the first forward pass, while the MPK timer covers the whole call. The speed-ups are
+therefore approximate.}
+\end{figure}
+
+\begin{table}[H]\centering\small
+\caption{GPU baseline at 8 tokens per step.}
+\begin{tabular}{@{}llrrrr@{}}\toprule
+Model & Path & Tokens generated & Whole generation & ms per token & GPU memory \\\midrule
+Qwen3-0.6B & PyTorch & 208 & 5.55 s & 26.7 & 8.95 GiB \\
+Qwen3-0.6B & MPK & 203 & 0.46 s & \textbf{2.27} & 9.80 GiB \\
+Qwen3-1.7B & PyTorch & 392 & 10.28 s & 26.2 & 11.90 GiB \\
+Qwen3-1.7B & MPK & 318 & 1.23 s & \textbf{3.88} & 14.24 GiB \\
+Qwen3-8B & PyTorch & 274 & 8.86 s & 32.3 & 25.95 GiB \\
+Qwen3-8B & MPK & 258 & 3.40 s & \textbf{13.17} & 35.57 GiB \\\bottomrule
+\end{tabular}
+\end{table}
+The two paths do not generate exactly the same text, because their bfloat16 arithmetic differs. MPK is not even
+consistent with itself: in four runs of Qwen3-1.7B it generated 332, 318, 329 and 313 tokens, and in two runs of
+Qwen3-8B 258 and 267.
+
+The speed-up shrinks as the model grows. Every generated token has to read all the weights once, except the input
+embedding, of which only one row is read. For Qwen3-8B that is 15.1\,GB, which alone takes 9.7\,ms at the A100's
+1.55\,TB/s memory bandwidth. MPK's 13.17\,ms is close to
+that floor, so there is little overhead left to remove. For the small models the weights are read quickly, and most
+of PyTorch's time is per-layer overhead that MPK's single kernel avoids.
+
+\subsection{Where the GPU memory goes}
+\begin{figure}[H]\centering
+\includegraphics[width=0.85\linewidth]{../../../figures/week1/fig_memory.pdf}
+\caption{GPU memory in use after the run, split by what holds it. Segments smaller than 1.5\,GiB carry no label;
+the table below lists every value.}
+\end{figure}
+
+\begin{table}[H]\centering\small
+\caption{GPU memory by purpose, in GiB, at 8 tokens per step.}
+\footnotesize
+\begin{tabular}{@{}lrrrrrr@{}}\toprule
+ & \multicolumn{2}{c}{Qwen3-0.6B} & \multicolumn{2}{c}{Qwen3-1.7B} & \multicolumn{2}{c}{Qwen3-8B} \\\cmidrule(lr){2-3}\cmidrule(lr){4-5}\cmidrule(l){6-7}
+ & PyTorch & MPK & PyTorch & MPK & PyTorch & MPK \\\midrule
+CUDA context & 0.42 & 0.42 & 0.42 & 0.42 & 0.42 & 0.42 \\
+Model weights & 1.11 & 1.11 & 3.20 & 3.20 & 15.26 & 15.26 \\
+KV cache: 16 pages $\times$ 4096 tokens, all layers & 7.00 & 7.00 & 7.00 & 7.00 & 9.00 & 9.00 \\
+Rotary position tables, bookkeeping tensors & 0.02 & 0.02 & 0.02 & 0.02 & 0.03 & 0.03 \\
+MPK: padded copy of the output layer & -- & 0.29 & -- & 0.59 & -- & 1.17 \\
+MPK: reordered attention and MLP weight copies & -- & 0.55 & -- & 1.75 & -- & 8.44 \\
+MPK: intermediate buffers & -- & 0.003 & -- & 0.003 & -- & 0.004 \\
+PyTorch allocator cache, CUDA library workspace & 0.40 & 0.40 & 1.25 & 1.25 & 1.25 & 1.26 \\\midrule
+\textbf{Measured total} & \textbf{8.95} & \textbf{9.80} & \textbf{11.90} & \textbf{14.24} & \textbf{25.95} & \textbf{35.57} \\\bottomrule
+\end{tabular}
+\end{table}
+How the rows were obtained:
+\begin{itemize}
+\item The PyTorch rows add up to what PyTorch reports as allocated at the end of the run.
+\item The MPK rows are the sizes of the \texttt{cudaMalloc} calls in the CUDA code MPK generates.
+\item The last row is the measured total minus everything else.
+\end{itemize}
+The cross-check: MPK's generated code predicts 0.84\,GiB (0.6B), 2.34\,GiB (1.7B) and 9.61\,GiB (8B) more than
+PyTorch, and the measured differences are 0.85, 2.34 and 9.62\,GiB. Qwen3-8B has 36 layers instead of 28, so its KV
+cache pool is 9\,GiB, and it has its own output layer instead of sharing the input embedding.
+
+\begin{figure}[H]\centering
+\includegraphics[width=0.85\linewidth]{../../../figures/week1/fig_timeline.pdf}
+\caption{GPU memory over the life of each process, sampled every 100\,ms. Memory is allocated once and then stays
+flat. In the MPK runs, 60--80\,s pass while nvcc compiles MPK's GPU kernel; MPK's own allocations (reordered
+weight copies, intermediate buffers) are the last small step just before the kernel starts.}
+\end{figure}
+
+\subsection{Task graphs and intermediate buffers at 8, 64 and 512 tokens per step}
+\begin{figure}[H]\centering
+\includegraphics[width=0.85\linewidth]{../../../figures/week1/fig_intermediates_tokens.pdf}
+\caption{MPK's intermediate buffers grow in proportion to the number of tokens per step. The logits buffer
+\texttt{argmax\_in}, one row of 153,600 vocabulary scores per token, is 65--85\% of them at every size. Keeping only
+each request's last token, as the team plans, would remove most of it. The sizes for 64 and 512 tokens per step
+come from MPK's generated code; those configurations do not compile on the A100.}
+\end{figure}
+
+\begin{table}[H]\centering\small
+\caption{Task graphs. Qwen3-0.6B and Qwen3-1.7B have 1,838 synchronization events per graph and an operator graph of
+229 operators and 285 edges (56 residual connections dropped). Qwen3-8B, with 36 layers, has 2,334 events, 293
+operators and 365 edges (72 dropped). MPK's own parser, \texttt{scripts/parse\_task\_graph.py}, reports the same task
+and event counts.}
+\footnotesize
+\begin{tabular}{@{}llrrrrrl@{}}\toprule
+Model & \shortstack[l]{Tokens\\per step} & \shortstack[r]{Tasks\\per step} & \shortstack[r]{Intermediate\\buffers (MiB)} & \shortstack[r]{Logits\\buffer (MiB)} & \shortstack[r]{Split-KV scratch,\\unused (MiB)} & \shortstack[r]{Reordered weight\\copies (MiB)} & \shortstack[l]{Runs on\\an A100} \\\midrule
+Qwen3-0.6B & 8 & 7,596 & 2.76 & 2.34 & 0.06 & 560 & yes \\
+ & 64 & 10,788 & 22.1 & 18.75 & 0.51 & 560 & no \\
+ & 512 & 36,324 & 176.5 & 150.0 & 4.06 & 560 & no \\
+Qwen3-1.7B & 8 & 8,492 & 3.01 & 2.34 & 0.06 & 1,792 & yes \\
+ & 64 & 11,684 & 24.1 & 18.75 & 0.51 & 1,792 & no \\
+ & 512 & 37,220 & 192.5 & 150.0 & 4.06 & 1,792 & no \\
+Qwen3-8B & 8 & 14,316 & 3.63 & 2.34 & 0.13 & 8,640 & yes \\
+ & 64 & 18,404 & 29.1 & 18.75 & 1.02 & 8,640 & no \\
+ & 512 & 51,108 & 232.6 & 150.0 & 8.12 & 8,640 & no \\\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{One profiled step on the GPU}
+\begin{figure}[H]\centering
+\includegraphics[width=0.85\linewidth]{../../../figures/week1/fig_gantt.pdf}
+\caption{Qwen3-0.6B, first step (8 prompt tokens): every task on each of the 96 worker processors. The step takes
+3.24\,ms and records 9,431 complete task events (Qwen3-1.7B: 4.88\,ms, 10,327 events; Qwen3-8B: 15.05\,ms, 16,647 events); the
+number of tasks of each type matches the task graph exactly. The repeating pattern is the 28 transformer layers; the solid block at the end is
+the final projection onto the vocabulary. White gaps are workers waiting for a task's inputs.}
+\end{figure}
+
+\begin{figure}[H]\centering
+\includegraphics[width=0.72\linewidth]{../../../figures/week1/fig_task_types.pdf}
+\caption{Task time in one step, added up over all 96 workers. Matrix multiplications dominate and grow with the
+model's width. Attention takes the same time for Qwen3-0.6B and Qwen3-1.7B, which have the same number of heads, and
+about twice as long for Qwen3-8B, which has twice as many.}
+\end{figure}
+
+\section{Insights for Limo}
+\begin{figure}[H]\centering
+\includegraphics[width=0.85\linewidth]{../../../figures/week1/fig_memory_freeable.pdf}
+\caption{MPK's GPU memory split into what this run needs, KV cache pages it never touches (one request of at most 512
+tokens fits in 1 of the 16 pages of 4096 tokens), and duplicated weights (reordered copies whose originals no task
+reads, plus the padded copy of the output layer).}
+\end{figure}
+
+\begin{table}[H]\centering\small
+\caption{Measures behind the insights (8 tokens per step).}
+\begin{tabular}{@{}lrrr@{}}\toprule
+ & Qwen3-0.6B & Qwen3-1.7B & Qwen3-8B \\\midrule
+MPK memory releasable without changing any computation & 76\% (7.4 GiB) & 62\% (8.9 GiB) & 51\% (18.1 GiB) \\
+\quad KV cache pages never touched & 6.6 GiB & 6.6 GiB & 8.4 GiB \\
+\quad duplicated weights & 0.8 GiB & 2.3 GiB & 9.6 GiB \\
+MPK intermediate buffers, share of MPK memory & 0.03\% & 0.02\% & 0.01\% \\
+Memory bandwidth used, MPK (peak 1.55 TB/s) & 34\% & 57\% & 74\% \\
+Memory bandwidth used, PyTorch & 3\% & 8\% & 30\% \\
+Time of one 8-token step / time per generated token & 1.42 & 1.26 & 1.14 \\
+Workers busy during the profiled step & 30\% & 46\% & 66\% \\
+Matrix multiplications' share of task time & 84\% & 92\% & 96\% \\\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{itemize}
+\item \textbf{Most of MPK's GPU memory is not needed by this workload, and almost none of it is intermediate buffers.}
+\begin{itemize}
+\item A run holds 242 to 357 tokens, so 15 of the 16 KV cache pages are never touched.
+\item The original query, key, value, gate and up weights (140 tensors for the 28-layer models, 180 for Qwen3-8B) are
+never read by any MPK task once MPK has copied them into reordered form, and the padded output-layer copy duplicates
+the output layer.
+\item Releasing both would cut MPK's memory by about half (Qwen3-8B) to three quarters (Qwen3-0.6B) without
+changing any computation, only how buffers are allocated.
+\end{itemize}
+\item \textbf{Where the waste is depends on model size.} For the small models the idle KV pool dominates; for Qwen3-8B
+the duplicated weights (9.6\,GiB) are larger than the idle KV pages (8.4\,GiB). The planned weight-reuse work matters
+most for the largest model.
+\item \textbf{Lifetime-based reuse of intermediates saves little at 8 tokens per step.} MPK already shares one buffer
+per role across all layers, under 4\,MiB in total. Intermediates only grow with many tokens per step: 177 to 233\,MiB
+at 512, of which 150\,MiB is the logits buffer. That argues for doing the last-token logits gather early, once larger
+steps compile on the A100.
+\item \textbf{MPK gets closer to the hardware limit as models grow:} 34\%, 57\% and 74\% of the A100's memory bandwidth,
+against 3\%, 8\% and 30\% for PyTorch. The small models are limited by overhead and waiting for dependencies; their
+workers are busy only 30\% and 46\% of the profiled step.
+\item \textbf{Processing several tokens per step is nearly free:} 8 prompt tokens take only 1.14 to 1.42 times the time
+of one generated token, because reading the weights dominates. Batching more tokens or requests per step would raise
+throughput, which makes the A100 limit of about 48 tokens per step more important. The profiled step includes the
+profiler's own overhead, so these ratios are upper bounds.
+\item \textbf{Five buffers are allocated but never used on a single GPU:} \texttt{all\_reduce\_buf},
+\texttt{attn\_allreduce\_out} and \texttt{mlp\_final} are only for multi-GPU runs; \texttt{lse} and \texttt{attn\_out\_tmp}
+only for split-KV attention.
+\end{itemize}
+
+\section{Limitations found; all need changes on the MPK fork}
+\begin{table}[H]\centering\small
+\begin{tabularx}{\linewidth}{@{}Y Y Y@{}}\toprule
+Problem & Cause & Effect on the plan \\\midrule
+64 or more tokens per step do not compile on the A100 & MPK's A100 attention task reserves shared memory for every token of a step; above about 48 tokens a \texttt{static\_assert} fails; lowering \texttt{MPK\_MAX\_TOKENS\_PER\_REQUEST} does not help & larger step sizes in the workload matrix can only be analyzed from the generated code \\
+Split-KV attention not supported on the A100 & MPK raises \texttt{Unsupported target CC: 80} & the split-KV scratch idea cannot be measured on our GPU \\
+Profiling stops after the first step & intended in MPK: with profiling compiled in, every request ends after one step & no profiles of decoding steps for the live-versus-allocated timelines \\
+MPK's profile exporter crashes on the A100 & the scheduler kernel overwrites the worker count in the profiler buffer's header & worked around by \url{scripts/analysis/export_profiler_trace.py} \\\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{GPU usage}
+About 49 GPU-minutes in total:
+\begin{itemize}
+\item \textbf{First baseline, about 9 minutes:} 56\,s on an 80\,GB node before cancelling, 5\,min 37\,s, and 2\,min 41\,s.
+\item \textbf{Repository re-runs, about 20 minutes:} 9\,min 37\,s and 2\,min 57\,s, plus 7\,min 45\,s wasted on a session
+cancelled because the environment on CFS was too slow.
+\item \textbf{Tensor-guid runs, about 6 minutes:} 3\,min 10\,s and 2\,min 57\,s.
+\item \textbf{Checking the updated run script on the PyTorch and profiling paths, about 6 minutes:} 6\,min 14\,s; GPU
+memory, generated tokens and profile contents matched the committed results exactly.
+\item \textbf{Qwen3-8B runs, about 7 minutes:} 7\,min 16\,s.
+\end{itemize}
+\end{document}

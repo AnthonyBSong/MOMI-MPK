@@ -1,0 +1,42 @@
+{
+  "config": "configs/system/split_kv.json",
+  "run": "mpk_splitkv_8tok_seq512",
+  "model": "Qwen/Qwen3-0.6B",
+  "command": "/pscratch/sd/b/bobby/limo/envs/mpk/bin/python /global/cfs/cdirs/m4999/team16/Limo/scripts/experiments/run_measured.py --script /global/cfs/cdirs/m4999/team16/Limo/scripts/experiments/qwen3_driver.py --metrics /global/cfs/cdirs/m4999/team16/Limo/experiments/Qwen3-0.6B_110226/tables/mpk_splitkv_8tok_seq512/metrics.json --label 'Qwen3-0.6B mpk_splitkv_8tok_seq512' -- --model Qwen/Qwen3-0.6B --max-num-batched-requests 1 --use-mirage --split-kv-cache --max-num-batched-tokens 8 --max-seq-length 512 --save-tokens /global/cfs/cdirs/m4999/team16/Limo/experiments/Qwen3-0.6B_110226/tables/mpk_splitkv_8tok_seq512/output.json --output-dir /global/cfs/cdirs/m4999/team16/Limo/experiments/Qwen3-0.6B_110226/tgraphs/mpk_splitkv_8tok_seq512",
+  "env_overrides": {},
+  "exit_code": 1,
+  "wall_time_s": 8.4,
+  "date": "2026-11-02T21:06:43",
+  "host": "nid001585",
+  "slurm_job_id": "60726683",
+  "gpu": "NVIDIA A100-SXM4-40GB",
+  "mirage_commit": "4d09bbadc465b50e9bc014095305c76d804da421",
+  "limo_commit": "0ab6f515a8be99564603a2620acf59add80a9c05",
+  "raw_outputs": {
+    "tgraphs": "experiments/Qwen3-0.6B_110226/tgraphs/mpk_splitkv_8tok_seq512",
+    "traces": "experiments/Qwen3-0.6B_110226/traces/mpk_splitkv_8tok_seq512"
+  },
+  "log_tail": [
+    "Input arguments: Namespace(use_mirage=True, max_num_batched_tokens=8, max_num_batched_requests=1, page_size=4096, kv_budget=None, max_num_pages=16, output_dir='/global/cfs/cdirs/m4999/team16/Limo/experiments/Qwen3-0.6B_110226/tgraphs/mpk_splitkv_8tok_seq512', trace_name='', profiling=False, spec_decode=None, ngram_size=3, max_seq_length=512, spec_length=3, model_path=None, model='Qwen/Qwen3-0.6B', use_cutlass_kernel=True, ignore_eos=False, max_new_tokens=None, temperature=0.0, top_p=1.0, do_sample=False, top_k=0, seed=42, sampling_topk_max=32, save_tokens='/global/cfs/cdirs/m4999/team16/Limo/experiments/Qwen3-0.6B_110226/tables/mpk_splitkv_8tok_seq512/output.json', prompt='Give me a short introduction to large language model.', split_kv_cache=True, profiler_entries=384000)",
+    "world_size(1) rank(0)",
+    "KV page: 16.00 MiB x 28 slot(s) = 448.00 MiB per page id  (anchor 'attention')",
+    "  group 0 'attention': block 4096 tokens (4096 entries, tile 128 device default)",
+    "KV pool: 16 pages x 448.00 MiB = 7.00 GiB  (explicit page count; device has 39.08 GiB free of 39.49 GiB)",
+    "sm_cnt:  108",
+    "Traceback (most recent call last):",
+    "  File \"/global/cfs/cdirs/m4999/team16/Limo/scripts/experiments/run_measured.py\", line 97, in <module>",
+    "    main()",
+    "  File \"/global/cfs/cdirs/m4999/team16/Limo/scripts/experiments/run_measured.py\", line 69, in main",
+    "    ns = runpy.run_path(args.script, run_name=\"__main__\")",
+    "         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^",
+    "  File \"<frozen runpy>\", line 291, in run_path",
+    "  File \"<frozen runpy>\", line 98, in _run_module_code",
+    "  File \"<frozen runpy>\", line 88, in _run_code",
+    "  File \"/global/cfs/cdirs/m4999/team16/Limo/scripts/experiments/qwen3_driver.py\", line 632, in <module>",
+    "    mpk.paged_attention_split_kv_layer(",
+    "  File \"/global/cfs/cdirs/m4999/team16/Limo/mirage/python/mirage/mpk/persistent_kernel.py\", line 1527, in paged_attention_split_kv_layer",
+    "    raise ValueError(f\"Unsupported target CC: {self.target_cc}\")",
+    "ValueError: Unsupported target CC: 80"
+  ],
+  "note": "run folder renamed from the 'mpk_T<N>' naming on 2026-11-03; paths above use the new names"
+}

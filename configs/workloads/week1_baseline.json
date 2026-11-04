@@ -1,0 +1,39 @@
+{
+  "name": "week1_baseline",
+  "description": "Week-1 GPU baseline for Qwen3 dense models. One request, greedy decoding, the demo's default prompt (39 tokens after the chat template), at most 512 tokens in total, generation stops at the end-of-sequence token, at most 8 tokens per step, KV cache pool of 16 pages of 4096 tokens. torch: the run driver scripts/experiments/qwen3_driver.py without MPK. mpk_8tok: MPK; also saves the task graph, the generated CUDA code and MPK's operator-graph dump. mpk_8tok_prof: MPK with its profiler on; the profiler buffer is made large enough for a full run, although MPK's profiling mode stops after the first step.",
+  "models": "configs/models/qwen3_dense.json",
+  "common_args": [
+    "--max-seq-length",
+    "512",
+    "--max-num-batched-tokens",
+    "8",
+    "--max-num-batched-requests",
+    "1"
+  ],
+  "runs": [
+    {
+      "name": "torch",
+      "args": []
+    },
+    {
+      "name": "mpk_8tok",
+      "args": [
+        "--use-mirage"
+      ],
+      "env": {
+        "MIRAGE_DUMP_ANNOTATED_GRAPH": "1"
+      },
+      "tgraph": true
+    },
+    {
+      "name": "mpk_8tok_prof",
+      "args": [
+        "--use-mirage",
+        "--profiling",
+        "--profiler-entries",
+        "16000000"
+      ],
+      "profile": true
+    }
+  ]
+}

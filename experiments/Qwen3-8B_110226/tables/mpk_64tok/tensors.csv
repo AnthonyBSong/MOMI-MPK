@@ -1,0 +1,384 @@
+tensor,guid,purpose,cudaMalloc_bytes,category,producer_tasks,consumer_tasks
+all_reduce_buf,10000010,intermediate buffer allocated but unused at world size 1 (MPK cudaMalloc),524288,intermediate,0,0
+argmax_in,10000016,intermediate activation buffer (MPK cudaMalloc),19660800,intermediate,96,96
+argmax_part_index,10000018,intermediate activation buffer (MPK cudaMalloc),49152,intermediate,96,1
+argmax_part_value,10000017,intermediate activation buffer (MPK cudaMalloc),12288,intermediate,96,1
+attn_allreduce_out,10000011,intermediate buffer allocated but unused at world size 1 (MPK cudaMalloc),524288,intermediate,0,0
+attn_in,10000005,intermediate activation buffer (MPK cudaMalloc),786432,intermediate,3456,288
+attn_out,10000008,intermediate activation buffer (MPK cudaMalloc),524288,intermediate,288,2304
+attn_out_tmp,10000007,intermediate buffer allocated but unused at world size 1 (MPK cudaMalloc),1048576,intermediate,0,0
+attn_proj_out,10000009,intermediate activation buffer (MPK cudaMalloc),524288,intermediate,2304,4608
+cos_position_embedding,10000001,rotary position table (torch tensor),,torch_tensor,0,288
+embed_out,10000003,intermediate activation buffer (MPK cudaMalloc),524288,intermediate,1,128
+embed_tokens,10000020,model weight (attached torch tensor),,torch_tensor,0,1
+input_token,10000000,token input/output buffer (torch tensor),,torch_tensor,0,1
+layer_0_down_proj,10000035,model weight (attached torch tensor),,torch_tensor,0,64
+layer_0_gatedup_proj,10000034,shuffled weight copy (MPK cudaMalloc + copy; original stays resident),201326592,shuffled_weight_copy,0,96
+layer_0_input_layernorm,10000021,model weight (attached torch tensor),,torch_tensor,0,64
+layer_0_k_cache,10000028,KV cache page pool for one layer (torch tensor),,torch_tensor,0,8
+layer_0_k_norm,10000027,model weight (attached torch tensor),,torch_tensor,0,8
+layer_0_o_proj,10000030,model weight (attached torch tensor),,torch_tensor,0,64
+layer_0_post_attn_layernorm,10000031,model weight (attached torch tensor),,torch_tensor,0,64
+layer_0_q_norm,10000026,model weight (attached torch tensor),,torch_tensor,0,8
+layer_0_qkv_proj,10000025,shuffled weight copy (MPK cudaMalloc + copy; original stays resident),50331648,shuffled_weight_copy,0,96
+layer_0_v_cache,10000029,KV cache page pool for one layer (torch tensor),,torch_tensor,0,8
+layer_10_down_proj,10000185,model weight (attached torch tensor),,torch_tensor,0,64
+layer_10_gatedup_proj,10000184,shuffled weight copy (MPK cudaMalloc + copy; original stays resident),201326592,shuffled_weight_copy,0,96
+layer_10_input_layernorm,10000171,model weight (attached torch tensor),,torch_tensor,0,64
+layer_10_k_cache,10000178,KV cache page pool for one layer (torch tensor),,torch_tensor,0,8
+layer_10_k_norm,10000177,model weight (attached torch tensor),,torch_tensor,0,8
+layer_10_o_proj,10000180,model weight (attached torch tensor),,torch_tensor,0,64
+layer_10_post_attn_layernorm,10000181,model weight (attached torch tensor),,torch_tensor,0,64
+layer_10_q_norm,10000176,model weight (attached torch tensor),,torch_tensor,0,8
+layer_10_qkv_proj,10000175,shuffled weight copy (MPK cudaMalloc + copy; original stays resident),50331648,shuffled_weight_copy,0,96
+layer_10_v_cache,10000179,KV cache page pool for one layer (torch tensor),,torch_tensor,0,8
+layer_11_down_proj,10000200,model weight (attached torch tensor),,torch_tensor,0,64
+layer_11_gatedup_proj,10000199,shuffled weight copy (MPK cudaMalloc + copy; original stays resident),201326592,shuffled_weight_copy,0,96
+layer_11_input_layernorm,10000186,model weight (attached torch tensor),,torch_tensor,0,64
+layer_11_k_cache,10000193,KV cache page pool for one layer (torch tensor),,torch_tensor,0,8
+layer_11_k_norm,10000192,model weight (attached torch tensor),,torch_tensor,0,8
+layer_11_o_proj,10000195,model weight (attached torch tensor),,torch_tensor,0,64
+layer_11_post_attn_layernorm,10000196,model weight (attached torch tensor),,torch_tensor,0,64
+layer_11_q_norm,10000191,model weight (attached torch tensor),,torch_tensor,0,8
+layer_11_qkv_proj,10000190,shuffled weight copy (MPK cudaMalloc + copy; original stays resident),50331648,shuffled_weight_copy,0,96
+layer_11_v_cache,10000194,KV cache page pool for one layer (torch tensor),,torch_tensor,0,8
+layer_12_down_proj,10000215,model weight (attached torch tensor),,torch_tensor,0,64
+layer_12_gatedup_proj,10000214,shuffled weight copy (MPK cudaMalloc + copy; original stays resident),201326592,shuffled_weight_copy,0,96
+layer_12_input_layernorm,10000201,model weight (attached torch tensor),,torch_tensor,0,64
+layer_12_k_cache,10000208,KV cache page pool for one layer (torch tensor),,torch_tensor,0,8
+layer_12_k_norm,10000207,model weight (attached torch tensor),,torch_tensor,0,8
+layer_12_o_proj,10000210,model weight (attached torch tensor),,torch_tensor,0,64
+layer_12_post_attn_layernorm,10000211,model weight (attached torch tensor),,torch_tensor,0,64
+layer_12_q_norm,10000206,model weight (attached torch tensor),,torch_tensor,0,8
+layer_12_qkv_proj,10000205,shuffled weight copy (MPK cudaMalloc + copy; original stays resident),50331648,shuffled_weight_copy,0,96
+layer_12_v_cache,10000209,KV cache page pool for one layer (torch tensor),,torch_tensor,0,8
+layer_13_down_proj,10000230,model weight (attached torch tensor),,torch_tensor,0,64
+layer_13_gatedup_proj,10000229,shuffled weight copy (MPK cudaMalloc + copy; original stays resident),201326592,shuffled_weight_copy,0,96
+layer_13_input_layernorm,10000216,model weight (attached torch tensor),,torch_tensor,0,64
+layer_13_k_cache,10000223,KV cache page pool for one layer (torch tensor),,torch_tensor,0,8
+layer_13_k_norm,10000222,model weight (attached torch tensor),,torch_tensor,0,8
+layer_13_o_proj,10000225,model weight (attached torch tensor),,torch_tensor,0,64
+layer_13_post_attn_layernorm,10000226,model weight (attached torch tensor),,torch_tensor,0,64
+layer_13_q_norm,10000221,model weight (attached torch tensor),,torch_tensor,0,8
+layer_13_qkv_proj,10000220,shuffled weight copy (MPK cudaMalloc + copy; original stays resident),50331648,shuffled_weight_copy,0,96
+layer_13_v_cache,10000224,KV cache page pool for one layer (torch tensor),,torch_tensor,0,8
+layer_14_down_proj,10000245,model weight (attached torch tensor),,torch_tensor,0,64
+layer_14_gatedup_proj,10000244,shuffled weight copy (MPK cudaMalloc + copy; original stays resident),201326592,shuffled_weight_copy,0,96
+layer_14_input_layernorm,10000231,model weight (attached torch tensor),,torch_tensor,0,64
+layer_14_k_cache,10000238,KV cache page pool for one layer (torch tensor),,torch_tensor,0,8
+layer_14_k_norm,10000237,model weight (attached torch tensor),,torch_tensor,0,8
+layer_14_o_proj,10000240,model weight (attached torch tensor),,torch_tensor,0,64
+layer_14_post_attn_layernorm,10000241,model weight (attached torch tensor),,torch_tensor,0,64
+layer_14_q_norm,10000236,model weight (attached torch tensor),,torch_tensor,0,8
+layer_14_qkv_proj,10000235,shuffled weight copy (MPK cudaMalloc + copy; original stays resident),50331648,shuffled_weight_copy,0,96
+layer_14_v_cache,10000239,KV cache page pool for one layer (torch tensor),,torch_tensor,0,8
+layer_15_down_proj,10000260,model weight (attached torch tensor),,torch_tensor,0,64
+layer_15_gatedup_proj,10000259,shuffled weight copy (MPK cudaMalloc + copy; original stays resident),201326592,shuffled_weight_copy,0,96
+layer_15_input_layernorm,10000246,model weight (attached torch tensor),,torch_tensor,0,64
+layer_15_k_cache,10000253,KV cache page pool for one layer (torch tensor),,torch_tensor,0,8
+layer_15_k_norm,10000252,model weight (attached torch tensor),,torch_tensor,0,8
+layer_15_o_proj,10000255,model weight (attached torch tensor),,torch_tensor,0,64
+layer_15_post_attn_layernorm,10000256,model weight (attached torch tensor),,torch_tensor,0,64
+layer_15_q_norm,10000251,model weight (attached torch tensor),,torch_tensor,0,8
+layer_15_qkv_proj,10000250,shuffled weight copy (MPK cudaMalloc + copy; original stays resident),50331648,shuffled_weight_copy,0,96
+layer_15_v_cache,10000254,KV cache page pool for one layer (torch tensor),,torch_tensor,0,8
+layer_16_down_proj,10000275,model weight (attached torch tensor),,torch_tensor,0,64
+layer_16_gatedup_proj,10000274,shuffled weight copy (MPK cudaMalloc + copy; original stays resident),201326592,shuffled_weight_copy,0,96
+layer_16_input_layernorm,10000261,model weight (attached torch tensor),,torch_tensor,0,64
+layer_16_k_cache,10000268,KV cache page pool for one layer (torch tensor),,torch_tensor,0,8
+layer_16_k_norm,10000267,model weight (attached torch tensor),,torch_tensor,0,8
+layer_16_o_proj,10000270,model weight (attached torch tensor),,torch_tensor,0,64
+layer_16_post_attn_layernorm,10000271,model weight (attached torch tensor),,torch_tensor,0,64
+layer_16_q_norm,10000266,model weight (attached torch tensor),,torch_tensor,0,8
+layer_16_qkv_proj,10000265,shuffled weight copy (MPK cudaMalloc + copy; original stays resident),50331648,shuffled_weight_copy,0,96
+layer_16_v_cache,10000269,KV cache page pool for one layer (torch tensor),,torch_tensor,0,8
+layer_17_down_proj,10000290,model weight (attached torch tensor),,torch_tensor,0,64
+layer_17_gatedup_proj,10000289,shuffled weight copy (MPK cudaMalloc + copy; original stays resident),201326592,shuffled_weight_copy,0,96
+layer_17_input_layernorm,10000276,model weight (attached torch tensor),,torch_tensor,0,64
+layer_17_k_cache,10000283,KV cache page pool for one layer (torch tensor),,torch_tensor,0,8
+layer_17_k_norm,10000282,model weight (attached torch tensor),,torch_tensor,0,8
+layer_17_o_proj,10000285,model weight (attached torch tensor),,torch_tensor,0,64
+layer_17_post_attn_layernorm,10000286,model weight (attached torch tensor),,torch_tensor,0,64
+layer_17_q_norm,10000281,model weight (attached torch tensor),,torch_tensor,0,8
+layer_17_qkv_proj,10000280,shuffled weight copy (MPK cudaMalloc + copy; original stays resident),50331648,shuffled_weight_copy,0,96
+layer_17_v_cache,10000284,KV cache page pool for one layer (torch tensor),,torch_tensor,0,8
+layer_18_down_proj,10000305,model weight (attached torch tensor),,torch_tensor,0,64
+layer_18_gatedup_proj,10000304,shuffled weight copy (MPK cudaMalloc + copy; original stays resident),201326592,shuffled_weight_copy,0,96
+layer_18_input_layernorm,10000291,model weight (attached torch tensor),,torch_tensor,0,64
+layer_18_k_cache,10000298,KV cache page pool for one layer (torch tensor),,torch_tensor,0,8
+layer_18_k_norm,10000297,model weight (attached torch tensor),,torch_tensor,0,8
+layer_18_o_proj,10000300,model weight (attached torch tensor),,torch_tensor,0,64
+layer_18_post_attn_layernorm,10000301,model weight (attached torch tensor),,torch_tensor,0,64
+layer_18_q_norm,10000296,model weight (attached torch tensor),,torch_tensor,0,8
+layer_18_qkv_proj,10000295,shuffled weight copy (MPK cudaMalloc + copy; original stays resident),50331648,shuffled_weight_copy,0,96
+layer_18_v_cache,10000299,KV cache page pool for one layer (torch tensor),,torch_tensor,0,8
+layer_19_down_proj,10000320,model weight (attached torch tensor),,torch_tensor,0,64
+layer_19_gatedup_proj,10000319,shuffled weight copy (MPK cudaMalloc + copy; original stays resident),201326592,shuffled_weight_copy,0,96
+layer_19_input_layernorm,10000306,model weight (attached torch tensor),,torch_tensor,0,64
+layer_19_k_cache,10000313,KV cache page pool for one layer (torch tensor),,torch_tensor,0,8
+layer_19_k_norm,10000312,model weight (attached torch tensor),,torch_tensor,0,8
+layer_19_o_proj,10000315,model weight (attached torch tensor),,torch_tensor,0,64
+layer_19_post_attn_layernorm,10000316,model weight (attached torch tensor),,torch_tensor,0,64
+layer_19_q_norm,10000311,model weight (attached torch tensor),,torch_tensor,0,8
+layer_19_qkv_proj,10000310,shuffled weight copy (MPK cudaMalloc + copy; original stays resident),50331648,shuffled_weight_copy,0,96
+layer_19_v_cache,10000314,KV cache page pool for one layer (torch tensor),,torch_tensor,0,8
+layer_1_down_proj,10000050,model weight (attached torch tensor),,torch_tensor,0,64
+layer_1_gatedup_proj,10000049,shuffled weight copy (MPK cudaMalloc + copy; original stays resident),201326592,shuffled_weight_copy,0,96
+layer_1_input_layernorm,10000036,model weight (attached torch tensor),,torch_tensor,0,64
+layer_1_k_cache,10000043,KV cache page pool for one layer (torch tensor),,torch_tensor,0,8
+layer_1_k_norm,10000042,model weight (attached torch tensor),,torch_tensor,0,8
+layer_1_o_proj,10000045,model weight (attached torch tensor),,torch_tensor,0,64
+layer_1_post_attn_layernorm,10000046,model weight (attached torch tensor),,torch_tensor,0,64
+layer_1_q_norm,10000041,model weight (attached torch tensor),,torch_tensor,0,8
+layer_1_qkv_proj,10000040,shuffled weight copy (MPK cudaMalloc + copy; original stays resident),50331648,shuffled_weight_copy,0,96
+layer_1_v_cache,10000044,KV cache page pool for one layer (torch tensor),,torch_tensor,0,8
+layer_20_down_proj,10000335,model weight (attached torch tensor),,torch_tensor,0,64
+layer_20_gatedup_proj,10000334,shuffled weight copy (MPK cudaMalloc + copy; original stays resident),201326592,shuffled_weight_copy,0,96
+layer_20_input_layernorm,10000321,model weight (attached torch tensor),,torch_tensor,0,64
+layer_20_k_cache,10000328,KV cache page pool for one layer (torch tensor),,torch_tensor,0,8
+layer_20_k_norm,10000327,model weight (attached torch tensor),,torch_tensor,0,8
+layer_20_o_proj,10000330,model weight (attached torch tensor),,torch_tensor,0,64
+layer_20_post_attn_layernorm,10000331,model weight (attached torch tensor),,torch_tensor,0,64
+layer_20_q_norm,10000326,model weight (attached torch tensor),,torch_tensor,0,8
+layer_20_qkv_proj,10000325,shuffled weight copy (MPK cudaMalloc + copy; original stays resident),50331648,shuffled_weight_copy,0,96
+layer_20_v_cache,10000329,KV cache page pool for one layer (torch tensor),,torch_tensor,0,8
+layer_21_down_proj,10000350,model weight (attached torch tensor),,torch_tensor,0,64
+layer_21_gatedup_proj,10000349,shuffled weight copy (MPK cudaMalloc + copy; original stays resident),201326592,shuffled_weight_copy,0,96
+layer_21_input_layernorm,10000336,model weight (attached torch tensor),,torch_tensor,0,64
+layer_21_k_cache,10000343,KV cache page pool for one layer (torch tensor),,torch_tensor,0,8
+layer_21_k_norm,10000342,model weight (attached torch tensor),,torch_tensor,0,8
+layer_21_o_proj,10000345,model weight (attached torch tensor),,torch_tensor,0,64
+layer_21_post_attn_layernorm,10000346,model weight (attached torch tensor),,torch_tensor,0,64
+layer_21_q_norm,10000341,model weight (attached torch tensor),,torch_tensor,0,8
+layer_21_qkv_proj,10000340,shuffled weight copy (MPK cudaMalloc + copy; original stays resident),50331648,shuffled_weight_copy,0,96
+layer_21_v_cache,10000344,KV cache page pool for one layer (torch tensor),,torch_tensor,0,8
+layer_22_down_proj,10000365,model weight (attached torch tensor),,torch_tensor,0,64
+layer_22_gatedup_proj,10000364,shuffled weight copy (MPK cudaMalloc + copy; original stays resident),201326592,shuffled_weight_copy,0,96
+layer_22_input_layernorm,10000351,model weight (attached torch tensor),,torch_tensor,0,64
+layer_22_k_cache,10000358,KV cache page pool for one layer (torch tensor),,torch_tensor,0,8
+layer_22_k_norm,10000357,model weight (attached torch tensor),,torch_tensor,0,8
+layer_22_o_proj,10000360,model weight (attached torch tensor),,torch_tensor,0,64
+layer_22_post_attn_layernorm,10000361,model weight (attached torch tensor),,torch_tensor,0,64
+layer_22_q_norm,10000356,model weight (attached torch tensor),,torch_tensor,0,8
+layer_22_qkv_proj,10000355,shuffled weight copy (MPK cudaMalloc + copy; original stays resident),50331648,shuffled_weight_copy,0,96
+layer_22_v_cache,10000359,KV cache page pool for one layer (torch tensor),,torch_tensor,0,8
+layer_23_down_proj,10000380,model weight (attached torch tensor),,torch_tensor,0,64
+layer_23_gatedup_proj,10000379,shuffled weight copy (MPK cudaMalloc + copy; original stays resident),201326592,shuffled_weight_copy,0,96
+layer_23_input_layernorm,10000366,model weight (attached torch tensor),,torch_tensor,0,64
+layer_23_k_cache,10000373,KV cache page pool for one layer (torch tensor),,torch_tensor,0,8
+layer_23_k_norm,10000372,model weight (attached torch tensor),,torch_tensor,0,8
+layer_23_o_proj,10000375,model weight (attached torch tensor),,torch_tensor,0,64
+layer_23_post_attn_layernorm,10000376,model weight (attached torch tensor),,torch_tensor,0,64
+layer_23_q_norm,10000371,model weight (attached torch tensor),,torch_tensor,0,8
+layer_23_qkv_proj,10000370,shuffled weight copy (MPK cudaMalloc + copy; original stays resident),50331648,shuffled_weight_copy,0,96
+layer_23_v_cache,10000374,KV cache page pool for one layer (torch tensor),,torch_tensor,0,8
+layer_24_down_proj,10000395,model weight (attached torch tensor),,torch_tensor,0,64
+layer_24_gatedup_proj,10000394,shuffled weight copy (MPK cudaMalloc + copy; original stays resident),201326592,shuffled_weight_copy,0,96
+layer_24_input_layernorm,10000381,model weight (attached torch tensor),,torch_tensor,0,64
+layer_24_k_cache,10000388,KV cache page pool for one layer (torch tensor),,torch_tensor,0,8
+layer_24_k_norm,10000387,model weight (attached torch tensor),,torch_tensor,0,8
+layer_24_o_proj,10000390,model weight (attached torch tensor),,torch_tensor,0,64
+layer_24_post_attn_layernorm,10000391,model weight (attached torch tensor),,torch_tensor,0,64
+layer_24_q_norm,10000386,model weight (attached torch tensor),,torch_tensor,0,8
+layer_24_qkv_proj,10000385,shuffled weight copy (MPK cudaMalloc + copy; original stays resident),50331648,shuffled_weight_copy,0,96
+layer_24_v_cache,10000389,KV cache page pool for one layer (torch tensor),,torch_tensor,0,8
+layer_25_down_proj,10000410,model weight (attached torch tensor),,torch_tensor,0,64
+layer_25_gatedup_proj,10000409,shuffled weight copy (MPK cudaMalloc + copy; original stays resident),201326592,shuffled_weight_copy,0,96
+layer_25_input_layernorm,10000396,model weight (attached torch tensor),,torch_tensor,0,64
+layer_25_k_cache,10000403,KV cache page pool for one layer (torch tensor),,torch_tensor,0,8
+layer_25_k_norm,10000402,model weight (attached torch tensor),,torch_tensor,0,8
+layer_25_o_proj,10000405,model weight (attached torch tensor),,torch_tensor,0,64
+layer_25_post_attn_layernorm,10000406,model weight (attached torch tensor),,torch_tensor,0,64
+layer_25_q_norm,10000401,model weight (attached torch tensor),,torch_tensor,0,8
+layer_25_qkv_proj,10000400,shuffled weight copy (MPK cudaMalloc + copy; original stays resident),50331648,shuffled_weight_copy,0,96
+layer_25_v_cache,10000404,KV cache page pool for one layer (torch tensor),,torch_tensor,0,8
+layer_26_down_proj,10000425,model weight (attached torch tensor),,torch_tensor,0,64
+layer_26_gatedup_proj,10000424,shuffled weight copy (MPK cudaMalloc + copy; original stays resident),201326592,shuffled_weight_copy,0,96
+layer_26_input_layernorm,10000411,model weight (attached torch tensor),,torch_tensor,0,64
+layer_26_k_cache,10000418,KV cache page pool for one layer (torch tensor),,torch_tensor,0,8
+layer_26_k_norm,10000417,model weight (attached torch tensor),,torch_tensor,0,8
+layer_26_o_proj,10000420,model weight (attached torch tensor),,torch_tensor,0,64
+layer_26_post_attn_layernorm,10000421,model weight (attached torch tensor),,torch_tensor,0,64
+layer_26_q_norm,10000416,model weight (attached torch tensor),,torch_tensor,0,8
+layer_26_qkv_proj,10000415,shuffled weight copy (MPK cudaMalloc + copy; original stays resident),50331648,shuffled_weight_copy,0,96
+layer_26_v_cache,10000419,KV cache page pool for one layer (torch tensor),,torch_tensor,0,8
+layer_27_down_proj,10000440,model weight (attached torch tensor),,torch_tensor,0,64
+layer_27_gatedup_proj,10000439,shuffled weight copy (MPK cudaMalloc + copy; original stays resident),201326592,shuffled_weight_copy,0,96
+layer_27_input_layernorm,10000426,model weight (attached torch tensor),,torch_tensor,0,64
+layer_27_k_cache,10000433,KV cache page pool for one layer (torch tensor),,torch_tensor,0,8
+layer_27_k_norm,10000432,model weight (attached torch tensor),,torch_tensor,0,8
+layer_27_o_proj,10000435,model weight (attached torch tensor),,torch_tensor,0,64
+layer_27_post_attn_layernorm,10000436,model weight (attached torch tensor),,torch_tensor,0,64
+layer_27_q_norm,10000431,model weight (attached torch tensor),,torch_tensor,0,8
+layer_27_qkv_proj,10000430,shuffled weight copy (MPK cudaMalloc + copy; original stays resident),50331648,shuffled_weight_copy,0,96
+layer_27_v_cache,10000434,KV cache page pool for one layer (torch tensor),,torch_tensor,0,8
+layer_28_down_proj,10000455,model weight (attached torch tensor),,torch_tensor,0,64
+layer_28_gatedup_proj,10000454,shuffled weight copy (MPK cudaMalloc + copy; original stays resident),201326592,shuffled_weight_copy,0,96
+layer_28_input_layernorm,10000441,model weight (attached torch tensor),,torch_tensor,0,64
+layer_28_k_cache,10000448,KV cache page pool for one layer (torch tensor),,torch_tensor,0,8
+layer_28_k_norm,10000447,model weight (attached torch tensor),,torch_tensor,0,8
+layer_28_o_proj,10000450,model weight (attached torch tensor),,torch_tensor,0,64
+layer_28_post_attn_layernorm,10000451,model weight (attached torch tensor),,torch_tensor,0,64
+layer_28_q_norm,10000446,model weight (attached torch tensor),,torch_tensor,0,8
+layer_28_qkv_proj,10000445,shuffled weight copy (MPK cudaMalloc + copy; original stays resident),50331648,shuffled_weight_copy,0,96
+layer_28_v_cache,10000449,KV cache page pool for one layer (torch tensor),,torch_tensor,0,8
+layer_29_down_proj,10000470,model weight (attached torch tensor),,torch_tensor,0,64
+layer_29_gatedup_proj,10000469,shuffled weight copy (MPK cudaMalloc + copy; original stays resident),201326592,shuffled_weight_copy,0,96
+layer_29_input_layernorm,10000456,model weight (attached torch tensor),,torch_tensor,0,64
+layer_29_k_cache,10000463,KV cache page pool for one layer (torch tensor),,torch_tensor,0,8
+layer_29_k_norm,10000462,model weight (attached torch tensor),,torch_tensor,0,8
+layer_29_o_proj,10000465,model weight (attached torch tensor),,torch_tensor,0,64
+layer_29_post_attn_layernorm,10000466,model weight (attached torch tensor),,torch_tensor,0,64
+layer_29_q_norm,10000461,model weight (attached torch tensor),,torch_tensor,0,8
+layer_29_qkv_proj,10000460,shuffled weight copy (MPK cudaMalloc + copy; original stays resident),50331648,shuffled_weight_copy,0,96
+layer_29_v_cache,10000464,KV cache page pool for one layer (torch tensor),,torch_tensor,0,8
+layer_2_down_proj,10000065,model weight (attached torch tensor),,torch_tensor,0,64
+layer_2_gatedup_proj,10000064,shuffled weight copy (MPK cudaMalloc + copy; original stays resident),201326592,shuffled_weight_copy,0,96
+layer_2_input_layernorm,10000051,model weight (attached torch tensor),,torch_tensor,0,64
+layer_2_k_cache,10000058,KV cache page pool for one layer (torch tensor),,torch_tensor,0,8
+layer_2_k_norm,10000057,model weight (attached torch tensor),,torch_tensor,0,8
+layer_2_o_proj,10000060,model weight (attached torch tensor),,torch_tensor,0,64
+layer_2_post_attn_layernorm,10000061,model weight (attached torch tensor),,torch_tensor,0,64
+layer_2_q_norm,10000056,model weight (attached torch tensor),,torch_tensor,0,8
+layer_2_qkv_proj,10000055,shuffled weight copy (MPK cudaMalloc + copy; original stays resident),50331648,shuffled_weight_copy,0,96
+layer_2_v_cache,10000059,KV cache page pool for one layer (torch tensor),,torch_tensor,0,8
+layer_30_down_proj,10000485,model weight (attached torch tensor),,torch_tensor,0,64
+layer_30_gatedup_proj,10000484,shuffled weight copy (MPK cudaMalloc + copy; original stays resident),201326592,shuffled_weight_copy,0,96
+layer_30_input_layernorm,10000471,model weight (attached torch tensor),,torch_tensor,0,64
+layer_30_k_cache,10000478,KV cache page pool for one layer (torch tensor),,torch_tensor,0,8
+layer_30_k_norm,10000477,model weight (attached torch tensor),,torch_tensor,0,8
+layer_30_o_proj,10000480,model weight (attached torch tensor),,torch_tensor,0,64
+layer_30_post_attn_layernorm,10000481,model weight (attached torch tensor),,torch_tensor,0,64
+layer_30_q_norm,10000476,model weight (attached torch tensor),,torch_tensor,0,8
+layer_30_qkv_proj,10000475,shuffled weight copy (MPK cudaMalloc + copy; original stays resident),50331648,shuffled_weight_copy,0,96
+layer_30_v_cache,10000479,KV cache page pool for one layer (torch tensor),,torch_tensor,0,8
+layer_31_down_proj,10000500,model weight (attached torch tensor),,torch_tensor,0,64
+layer_31_gatedup_proj,10000499,shuffled weight copy (MPK cudaMalloc + copy; original stays resident),201326592,shuffled_weight_copy,0,96
+layer_31_input_layernorm,10000486,model weight (attached torch tensor),,torch_tensor,0,64
+layer_31_k_cache,10000493,KV cache page pool for one layer (torch tensor),,torch_tensor,0,8
+layer_31_k_norm,10000492,model weight (attached torch tensor),,torch_tensor,0,8
+layer_31_o_proj,10000495,model weight (attached torch tensor),,torch_tensor,0,64
+layer_31_post_attn_layernorm,10000496,model weight (attached torch tensor),,torch_tensor,0,64
+layer_31_q_norm,10000491,model weight (attached torch tensor),,torch_tensor,0,8
+layer_31_qkv_proj,10000490,shuffled weight copy (MPK cudaMalloc + copy; original stays resident),50331648,shuffled_weight_copy,0,96
+layer_31_v_cache,10000494,KV cache page pool for one layer (torch tensor),,torch_tensor,0,8
+layer_32_down_proj,10000515,model weight (attached torch tensor),,torch_tensor,0,64
+layer_32_gatedup_proj,10000514,shuffled weight copy (MPK cudaMalloc + copy; original stays resident),201326592,shuffled_weight_copy,0,96
+layer_32_input_layernorm,10000501,model weight (attached torch tensor),,torch_tensor,0,64
+layer_32_k_cache,10000508,KV cache page pool for one layer (torch tensor),,torch_tensor,0,8
+layer_32_k_norm,10000507,model weight (attached torch tensor),,torch_tensor,0,8
+layer_32_o_proj,10000510,model weight (attached torch tensor),,torch_tensor,0,64
+layer_32_post_attn_layernorm,10000511,model weight (attached torch tensor),,torch_tensor,0,64
+layer_32_q_norm,10000506,model weight (attached torch tensor),,torch_tensor,0,8
+layer_32_qkv_proj,10000505,shuffled weight copy (MPK cudaMalloc + copy; original stays resident),50331648,shuffled_weight_copy,0,96
+layer_32_v_cache,10000509,KV cache page pool for one layer (torch tensor),,torch_tensor,0,8
+layer_33_down_proj,10000530,model weight (attached torch tensor),,torch_tensor,0,64
+layer_33_gatedup_proj,10000529,shuffled weight copy (MPK cudaMalloc + copy; original stays resident),201326592,shuffled_weight_copy,0,96
+layer_33_input_layernorm,10000516,model weight (attached torch tensor),,torch_tensor,0,64
+layer_33_k_cache,10000523,KV cache page pool for one layer (torch tensor),,torch_tensor,0,8
+layer_33_k_norm,10000522,model weight (attached torch tensor),,torch_tensor,0,8
+layer_33_o_proj,10000525,model weight (attached torch tensor),,torch_tensor,0,64
+layer_33_post_attn_layernorm,10000526,model weight (attached torch tensor),,torch_tensor,0,64
+layer_33_q_norm,10000521,model weight (attached torch tensor),,torch_tensor,0,8
+layer_33_qkv_proj,10000520,shuffled weight copy (MPK cudaMalloc + copy; original stays resident),50331648,shuffled_weight_copy,0,96
+layer_33_v_cache,10000524,KV cache page pool for one layer (torch tensor),,torch_tensor,0,8
+layer_34_down_proj,10000545,model weight (attached torch tensor),,torch_tensor,0,64
+layer_34_gatedup_proj,10000544,shuffled weight copy (MPK cudaMalloc + copy; original stays resident),201326592,shuffled_weight_copy,0,96
+layer_34_input_layernorm,10000531,model weight (attached torch tensor),,torch_tensor,0,64
+layer_34_k_cache,10000538,KV cache page pool for one layer (torch tensor),,torch_tensor,0,8
+layer_34_k_norm,10000537,model weight (attached torch tensor),,torch_tensor,0,8
+layer_34_o_proj,10000540,model weight (attached torch tensor),,torch_tensor,0,64
+layer_34_post_attn_layernorm,10000541,model weight (attached torch tensor),,torch_tensor,0,64
+layer_34_q_norm,10000536,model weight (attached torch tensor),,torch_tensor,0,8
+layer_34_qkv_proj,10000535,shuffled weight copy (MPK cudaMalloc + copy; original stays resident),50331648,shuffled_weight_copy,0,96
+layer_34_v_cache,10000539,KV cache page pool for one layer (torch tensor),,torch_tensor,0,8
+layer_35_down_proj,10000560,model weight (attached torch tensor),,torch_tensor,0,64
+layer_35_gatedup_proj,10000559,shuffled weight copy (MPK cudaMalloc + copy; original stays resident),201326592,shuffled_weight_copy,0,96
+layer_35_input_layernorm,10000546,model weight (attached torch tensor),,torch_tensor,0,64
+layer_35_k_cache,10000553,KV cache page pool for one layer (torch tensor),,torch_tensor,0,8
+layer_35_k_norm,10000552,model weight (attached torch tensor),,torch_tensor,0,8
+layer_35_o_proj,10000555,model weight (attached torch tensor),,torch_tensor,0,64
+layer_35_post_attn_layernorm,10000556,model weight (attached torch tensor),,torch_tensor,0,64
+layer_35_q_norm,10000551,model weight (attached torch tensor),,torch_tensor,0,8
+layer_35_qkv_proj,10000550,shuffled weight copy (MPK cudaMalloc + copy; original stays resident),50331648,shuffled_weight_copy,0,96
+layer_35_v_cache,10000554,KV cache page pool for one layer (torch tensor),,torch_tensor,0,8
+layer_3_down_proj,10000080,model weight (attached torch tensor),,torch_tensor,0,64
+layer_3_gatedup_proj,10000079,shuffled weight copy (MPK cudaMalloc + copy; original stays resident),201326592,shuffled_weight_copy,0,96
+layer_3_input_layernorm,10000066,model weight (attached torch tensor),,torch_tensor,0,64
+layer_3_k_cache,10000073,KV cache page pool for one layer (torch tensor),,torch_tensor,0,8
+layer_3_k_norm,10000072,model weight (attached torch tensor),,torch_tensor,0,8
+layer_3_o_proj,10000075,model weight (attached torch tensor),,torch_tensor,0,64
+layer_3_post_attn_layernorm,10000076,model weight (attached torch tensor),,torch_tensor,0,64
+layer_3_q_norm,10000071,model weight (attached torch tensor),,torch_tensor,0,8
+layer_3_qkv_proj,10000070,shuffled weight copy (MPK cudaMalloc + copy; original stays resident),50331648,shuffled_weight_copy,0,96
+layer_3_v_cache,10000074,KV cache page pool for one layer (torch tensor),,torch_tensor,0,8
+layer_4_down_proj,10000095,model weight (attached torch tensor),,torch_tensor,0,64
+layer_4_gatedup_proj,10000094,shuffled weight copy (MPK cudaMalloc + copy; original stays resident),201326592,shuffled_weight_copy,0,96
+layer_4_input_layernorm,10000081,model weight (attached torch tensor),,torch_tensor,0,64
+layer_4_k_cache,10000088,KV cache page pool for one layer (torch tensor),,torch_tensor,0,8
+layer_4_k_norm,10000087,model weight (attached torch tensor),,torch_tensor,0,8
+layer_4_o_proj,10000090,model weight (attached torch tensor),,torch_tensor,0,64
+layer_4_post_attn_layernorm,10000091,model weight (attached torch tensor),,torch_tensor,0,64
+layer_4_q_norm,10000086,model weight (attached torch tensor),,torch_tensor,0,8
+layer_4_qkv_proj,10000085,shuffled weight copy (MPK cudaMalloc + copy; original stays resident),50331648,shuffled_weight_copy,0,96
+layer_4_v_cache,10000089,KV cache page pool for one layer (torch tensor),,torch_tensor,0,8
+layer_5_down_proj,10000110,model weight (attached torch tensor),,torch_tensor,0,64
+layer_5_gatedup_proj,10000109,shuffled weight copy (MPK cudaMalloc + copy; original stays resident),201326592,shuffled_weight_copy,0,96
+layer_5_input_layernorm,10000096,model weight (attached torch tensor),,torch_tensor,0,64
+layer_5_k_cache,10000103,KV cache page pool for one layer (torch tensor),,torch_tensor,0,8
+layer_5_k_norm,10000102,model weight (attached torch tensor),,torch_tensor,0,8
+layer_5_o_proj,10000105,model weight (attached torch tensor),,torch_tensor,0,64
+layer_5_post_attn_layernorm,10000106,model weight (attached torch tensor),,torch_tensor,0,64
+layer_5_q_norm,10000101,model weight (attached torch tensor),,torch_tensor,0,8
+layer_5_qkv_proj,10000100,shuffled weight copy (MPK cudaMalloc + copy; original stays resident),50331648,shuffled_weight_copy,0,96
+layer_5_v_cache,10000104,KV cache page pool for one layer (torch tensor),,torch_tensor,0,8
+layer_6_down_proj,10000125,model weight (attached torch tensor),,torch_tensor,0,64
+layer_6_gatedup_proj,10000124,shuffled weight copy (MPK cudaMalloc + copy; original stays resident),201326592,shuffled_weight_copy,0,96
+layer_6_input_layernorm,10000111,model weight (attached torch tensor),,torch_tensor,0,64
+layer_6_k_cache,10000118,KV cache page pool for one layer (torch tensor),,torch_tensor,0,8
+layer_6_k_norm,10000117,model weight (attached torch tensor),,torch_tensor,0,8
+layer_6_o_proj,10000120,model weight (attached torch tensor),,torch_tensor,0,64
+layer_6_post_attn_layernorm,10000121,model weight (attached torch tensor),,torch_tensor,0,64
+layer_6_q_norm,10000116,model weight (attached torch tensor),,torch_tensor,0,8
+layer_6_qkv_proj,10000115,shuffled weight copy (MPK cudaMalloc + copy; original stays resident),50331648,shuffled_weight_copy,0,96
+layer_6_v_cache,10000119,KV cache page pool for one layer (torch tensor),,torch_tensor,0,8
+layer_7_down_proj,10000140,model weight (attached torch tensor),,torch_tensor,0,64
+layer_7_gatedup_proj,10000139,shuffled weight copy (MPK cudaMalloc + copy; original stays resident),201326592,shuffled_weight_copy,0,96
+layer_7_input_layernorm,10000126,model weight (attached torch tensor),,torch_tensor,0,64
+layer_7_k_cache,10000133,KV cache page pool for one layer (torch tensor),,torch_tensor,0,8
+layer_7_k_norm,10000132,model weight (attached torch tensor),,torch_tensor,0,8
+layer_7_o_proj,10000135,model weight (attached torch tensor),,torch_tensor,0,64
+layer_7_post_attn_layernorm,10000136,model weight (attached torch tensor),,torch_tensor,0,64
+layer_7_q_norm,10000131,model weight (attached torch tensor),,torch_tensor,0,8
+layer_7_qkv_proj,10000130,shuffled weight copy (MPK cudaMalloc + copy; original stays resident),50331648,shuffled_weight_copy,0,96
+layer_7_v_cache,10000134,KV cache page pool for one layer (torch tensor),,torch_tensor,0,8
+layer_8_down_proj,10000155,model weight (attached torch tensor),,torch_tensor,0,64
+layer_8_gatedup_proj,10000154,shuffled weight copy (MPK cudaMalloc + copy; original stays resident),201326592,shuffled_weight_copy,0,96
+layer_8_input_layernorm,10000141,model weight (attached torch tensor),,torch_tensor,0,64
+layer_8_k_cache,10000148,KV cache page pool for one layer (torch tensor),,torch_tensor,0,8
+layer_8_k_norm,10000147,model weight (attached torch tensor),,torch_tensor,0,8
+layer_8_o_proj,10000150,model weight (attached torch tensor),,torch_tensor,0,64
+layer_8_post_attn_layernorm,10000151,model weight (attached torch tensor),,torch_tensor,0,64
+layer_8_q_norm,10000146,model weight (attached torch tensor),,torch_tensor,0,8
+layer_8_qkv_proj,10000145,shuffled weight copy (MPK cudaMalloc + copy; original stays resident),50331648,shuffled_weight_copy,0,96
+layer_8_v_cache,10000149,KV cache page pool for one layer (torch tensor),,torch_tensor,0,8
+layer_9_down_proj,10000170,model weight (attached torch tensor),,torch_tensor,0,64
+layer_9_gatedup_proj,10000169,shuffled weight copy (MPK cudaMalloc + copy; original stays resident),201326592,shuffled_weight_copy,0,96
+layer_9_input_layernorm,10000156,model weight (attached torch tensor),,torch_tensor,0,64
+layer_9_k_cache,10000163,KV cache page pool for one layer (torch tensor),,torch_tensor,0,8
+layer_9_k_norm,10000162,model weight (attached torch tensor),,torch_tensor,0,8
+layer_9_o_proj,10000165,model weight (attached torch tensor),,torch_tensor,0,64
+layer_9_post_attn_layernorm,10000166,model weight (attached torch tensor),,torch_tensor,0,64
+layer_9_q_norm,10000161,model weight (attached torch tensor),,torch_tensor,0,8
+layer_9_qkv_proj,10000160,shuffled weight copy (MPK cudaMalloc + copy; original stays resident),50331648,shuffled_weight_copy,0,96
+layer_9_v_cache,10000164,KV cache page pool for one layer (torch tensor),,torch_tensor,0,8
+lm_head,10000562,LM head weight padded to 153600 rows (separate torch copy of the tied embedding),,torch_tensor,0,96
+lse,10000006,intermediate buffer allocated but unused at world size 1 (MPK cudaMalloc),16384,intermediate,0,0
+mlp_final,10000015,intermediate buffer allocated but unused at world size 1 (MPK cudaMalloc),524288,intermediate,0,0
+mlp_mid,10000012,intermediate activation buffer (MPK cudaMalloc),3145728,intermediate,3456,1728
+mlp_out,10000014,intermediate activation buffer (MPK cudaMalloc),524288,intermediate,2304,4544
+model_norm_weight,10000561,model weight (attached torch tensor),,torch_tensor,0,64
+output_token,10000019,token input/output buffer (torch tensor),,torch_tensor,1,0
+rmsnorm_out,10000004,intermediate activation buffer (MPK cudaMalloc),524288,intermediate,4672,7008
+silu_mul_out,10000013,intermediate activation buffer (MPK cudaMalloc),1572864,intermediate,1728,2304
+sin_position_embedding,10000002,rotary position table (torch tensor),,torch_tensor,0,288

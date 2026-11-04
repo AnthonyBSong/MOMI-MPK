@@ -118,6 +118,35 @@ Take prompt/decode lengths from BurstGPT distributions where possible.
 - Create the team fork and its `limo` branch off `4d09bba`; make `mirage/` a submodule of it (or keep the clone
   script pin if submodules cause friction). Until then `mirage/` is a plain gitignored clone of upstream.
 
+Status on 2026-11-03 (Bobby Zhang), measured on one A100-40GB with MPK at upstream commit `4d09bba`:
+- Done: Qwen3-0.6B, Qwen3-1.7B and Qwen3-8B (bfloat16) run with MPK, with and without the profiler. MPK's A100 task
+  set covers the dense Qwen3 demo at 8 tokens per step. Qwen3-8B fits on one 40 GB A100: 35.57 GiB at peak with MPK.
+- Profiler: when MPK is compiled with profiling it deliberately ends every request after the first step (the
+  `MPK_ENABLE_PROFILING` branches in `persistent_kernel.cuh` replace the stop condition with `if (true)`), so a
+  profile always covers only the first chunk of prompt tokens and the demo's 3000 x 128 entry buffer cannot overflow.
+  The export crash we hit is a separate bug: on the A100 the scheduler kernel overwrites the buffer header (12 blocks
+  instead of the 96 workers), so MPK's exporter fails with `KeyError((12, 0))`; `scripts/analysis/export_profiler_trace.py`
+  works around it. Profiles of decoding steps, needed for the live-versus-allocated timelines, require changing that
+  stop condition on the fork.
+- Tokens per step: MPK's A100 attention task reserves shared memory for every token of a step and fails its
+  `static_assert` at 64 tokens per step or more (the limit is about 48); lowering `MPK_MAX_TOKENS_PER_REQUEST` does
+  not help. MPK still writes the task graph and CUDA code for 64 and 512 tokens per step, so their buffer sizes are
+  known, but those configurations cannot run on an A100 without a fork change. This limits the workload matrix.
+- Split-KV attention raises `Unsupported target CC: 80` on the A100; its two scratch buffers are allocated anyway and
+  never used.
+- Byte estimates confirmed against the generated CUDA code and measured GPU memory: the logits buffer `argmax_in`
+  is 150 MiB at 512 tokens per step for every model; MPK's padded copy of the output layer costs 0.29 GiB (0.6B),
+  0.59 GiB (1.7B) and 1.17 GiB (8B); the reordered weight copies cost 0.55, 1.75 and 8.44 GiB; and the split-KV
+  scratch is about 4 MiB at 512 tokens per step with 512 tokens of context (8 MiB for Qwen3-8B, which has twice
+  the attention heads).
+- Every tensor now has its MPK guid, name and purpose in `tensors.csv`, and every operator-graph edge is named in
+  `annotated_edges.csv` (both under `experiments/<model>_110226/tables/<run>/`).
+- Insight for prioritizing: half (Qwen3-8B) to three quarters (Qwen3-0.6B) of MPK's GPU memory could be released
+  without changing any computation. The KV cache pages a single 512-token request never touches are 6.6 to 8.4 GiB.
+  The duplicated weights are 0.8, 2.3 and 9.6 GiB: the original query, key, value, gate and up weights are never read
+  by any MPK task after MPK copies them, plus the padded output-layer copy. MPK's intermediate buffers are under
+  4 MiB at 8 tokens per step.
+
 ## 7. Timeline fit
 Nov 3-9: 3.1. Nov 10-16: 3.3 level 1, 3.2 offline. Nov 17-23: matrix, 3.2 online, 3.3 level 2 if time.
 Nov 24-30: 3.4, 3.5, 3.7. Dec 1-7: report. 3.6 and 3.8 after.

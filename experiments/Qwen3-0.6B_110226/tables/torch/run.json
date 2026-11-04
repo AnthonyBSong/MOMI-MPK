@@ -1,0 +1,19 @@
+{
+  "config": "configs/workloads/week1_baseline.json",
+  "run": "torch",
+  "model": "Qwen/Qwen3-0.6B",
+  "command": "/pscratch/sd/b/bobby/limo/envs/mpk/bin/python /global/cfs/cdirs/m4999/team16/Limo/scripts/experiments/run_measured.py --script /global/cfs/cdirs/m4999/team16/Limo/scripts/experiments/qwen3_driver.py --metrics /global/cfs/cdirs/m4999/team16/Limo/experiments/Qwen3-0.6B_110226/tables/torch/metrics.json --label 'Qwen3-0.6B torch' -- --model Qwen/Qwen3-0.6B --max-seq-length 512 --max-num-batched-tokens 8 --max-num-batched-requests 1 --save-tokens /global/cfs/cdirs/m4999/team16/Limo/experiments/Qwen3-0.6B_110226/tables/torch/output.json",
+  "env_overrides": {},
+  "exit_code": 0,
+  "wall_time_s": 28.5,
+  "date": "2026-11-02T20:57:59",
+  "host": "nid001585",
+  "slurm_job_id": "60726683",
+  "gpu": "NVIDIA A100-SXM4-40GB",
+  "mirage_commit": "4d09bbadc465b50e9bc014095305c76d804da421",
+  "limo_commit": "0ab6f515a8be99564603a2620acf59add80a9c05",
+  "raw_outputs": {
+    "tgraphs": "experiments/Qwen3-0.6B_110226/tgraphs/torch",
+    "traces": "experiments/Qwen3-0.6B_110226/traces/torch"
+  }
+}

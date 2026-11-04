@@ -29,6 +29,7 @@ outputs/
 *.perfetto-trace
 *.csv
 !experiments/**/tables/*.csv
+!experiments/**/tables/**/*.csv
 !configs/**/*.csv
 
 # Raw traces and logs (commit only small derived tables)
@@ -48,6 +49,7 @@ slurm-*.out
 *.pt
 *.pth
 models/
+!configs/models/
 huggingface/
 .hf_cache/
 
