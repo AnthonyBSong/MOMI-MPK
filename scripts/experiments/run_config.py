@@ -3,13 +3,16 @@
 Requires: env from scripts/setup/env.sh, 1 A100 (run inside an allocation, see launch.sh),
 Python 3.11. Usage:
     python scripts/experiments/run_config.py configs/workloads/week1_baseline.json [--dry-run]
-        [--only RUN [RUN ...]] [--models M [M ...]] [--date MMDDYY]
+        [--harness-dry-run] [--only RUN [RUN ...]] [--models M [M ...]] [--date MMDDYY]
 --date files the runs under an existing experiment folder (default: today).
+--dry-run prints the commands; --harness-dry-run also runs each baseline harness with --dry-run
+(no GPU: it validates options, imports and the prompt) instead of running it.
 
 Config format (JSON):
     {"name": ..., "description": ...,
      "models": "configs/models/qwen3_dense.json" | ["Qwen/Qwen3-0.6B", ...],
      "common_args": [driver args for every run],
+     "system": "mpk_demo" | "pytorch" | "vllm" | "sglang",   # optional, per config or per run
      "runs": [{"name": "mpk_8tok", "args": [...], "env": {...},
                "tgraph": true,      # save task graph + generated CUDA (--output-dir)
                "profile": true,     # save raw profiler buffer + Perfetto/CSV trace
@@ -20,7 +23,8 @@ Layout, per model (Repo-Usage.md "Experiments"):
     experiments/<model>_<MMDDYY>/tables/<run>/   run.json, metrics.json, output.json, tensor_guids.json (committed)
     experiments/<model>_<MMDDYY>/tgraphs/<run>/  task_graph_rank0.json, test_rank0.cu, ... (gitignored)
     experiments/<model>_<MMDDYY>/traces/<run>/   run.log, smi_timeline.csv, profiler files (gitignored)
-A failing run is recorded in its run.json (exit code + log tail) and the next run starts.
+A failing run is recorded in its run.json (exit code + log tail) and the next run starts. A run that
+exceeds "timeout_s" (per run or per config, default 1200 s) is killed with all its child processes.
 """
 import argparse
 import datetime
@@ -28,6 +32,7 @@ import filecmp
 import json
 import os
 import shlex
+import signal
 import socket
 import subprocess
 import sys
@@ -35,6 +40,16 @@ import time
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 HERE = os.path.dirname(os.path.abspath(__file__))
+# Baseline harnesses and the Python environment each runs in (see scripts/setup/create_baseline_envs.sh).
+HARNESS = {"pytorch": "hf_torch_baseline.py", "vllm": "vllm_baseline.py", "sglang": "sglang_baseline.py"}
+
+
+def baseline_python(system):
+    if system == "pytorch":
+        return sys.executable
+    env = os.environ.get(f"LIMO_ENV_{system.upper()}",
+                         os.path.join(os.environ.get("SCRATCH", ""), "limo", "envs", system))
+    return os.path.join(env, "bin", "python")
 
 
 def git_rev(path):
@@ -62,6 +77,7 @@ def main():
     ap = argparse.ArgumentParser(allow_abbrev=False)
     ap.add_argument("config")
     ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("--harness-dry-run", action="store_true")
     ap.add_argument("--only", nargs="+")
     ap.add_argument("--models", nargs="+")
     ap.add_argument("--date", help="MMDDYY of the experiment folder to add runs to (default: today)")
@@ -81,22 +97,36 @@ def main():
                 continue
             name = run["name"]
             dirs = {k: os.path.join(base, k, name) for k in ("tables", "tgraphs", "traces")}
-            script = (os.path.join(mirage_home, "demo", "qwen3", "demo.py")
-                      if run.get("script") == "upstream" else os.path.join(HERE, "qwen3_driver.py"))
-            driver_args = (["--model", model] + cfg.get("common_args", []) + run.get("args", [])
-                           + ["--save-tokens", os.path.join(dirs["tables"], "output.json")])
-            wrapper = [sys.executable, os.path.join(HERE, "run_measured.py"), "--script", script,
-                       "--metrics", os.path.join(dirs["tables"], "metrics.json"), "--label", f"{tag} {name}"]
-            if run.get("tgraph"):
-                driver_args += ["--output-dir", dirs["tgraphs"]]
-                wrapper += ["--tensor-guids", os.path.join(dirs["tables"], "tensor_guids.json")]
-            if run.get("profile"):
-                driver_args += ["--trace-name", os.path.join(dirs["traces"], tag)]
-                wrapper += ["--profiler-raw", os.path.join(dirs["traces"], "profiler_raw.pt")]
-            cmd = wrapper + ["--"] + driver_args
+            system = run.get("system", cfg.get("system", "mpk_demo"))
+            if system == "mpk_demo":
+                script = (os.path.join(mirage_home, "demo", "qwen3", "demo.py")
+                          if run.get("script") == "upstream" else os.path.join(HERE, "qwen3_driver.py"))
+                driver_args = (["--model", model] + cfg.get("common_args", []) + run.get("args", [])
+                               + ["--save-tokens", os.path.join(dirs["tables"], "output.json")])
+                wrapper = [sys.executable, os.path.join(HERE, "run_measured.py"), "--script", script,
+                           "--metrics", os.path.join(dirs["tables"], "metrics.json"), "--label", f"{tag} {name}"]
+                if run.get("tgraph"):
+                    driver_args += ["--output-dir", dirs["tgraphs"]]
+                    wrapper += ["--tensor-guids", os.path.join(dirs["tables"], "tensor_guids.json")]
+                if run.get("profile"):
+                    driver_args += ["--trace-name", os.path.join(dirs["traces"], tag)]
+                    wrapper += ["--profiler-raw", os.path.join(dirs["traces"], "profiler_raw.pt")]
+                cmd = wrapper + ["--"] + driver_args
+            else:
+                cmd = ([baseline_python(system), os.path.join(HERE, HARNESS[system]), "--model", model]
+                       + cfg.get("common_args", []) + run.get("args", [])
+                       + ["--metrics", os.path.join(dirs["tables"], "metrics.json"),
+                          "--output", os.path.join(dirs["tables"], "output.json")])
             env = dict(os.environ, HF_HUB_OFFLINE="1", **run.get("env", {}))
             print(f"=== {tag} {name}: {shlex.join(cmd)}", flush=True)
             if args.dry_run:
+                continue
+            if args.harness_dry_run:
+                if system != "mpk_demo":
+                    res = subprocess.run(cmd + ["--dry-run"], env=dict(env, CUDA_VISIBLE_DEVICES=""),
+                                         capture_output=True, text=True)
+                    ok = [l for l in res.stdout.splitlines() if l.startswith("DRY RUN")]
+                    print(f"    harness dry run exit={res.returncode} {ok[-1][:160] if ok else res.stderr[-400:]}")
                 continue
 
             for d in dirs.values():
@@ -107,8 +137,17 @@ def main():
                 ["nvidia-smi", "--query-gpu=timestamp,memory.used,utilization.gpu",
                  "--format=csv,nounits", "-lms", "100", "-i", "0"], stdout=smi_log)
             t0 = time.time()
+            limit = run.get("timeout_s", cfg.get("timeout_s", 1200))
             with open(os.path.join(dirs["traces"], "run.log"), "w") as log:
-                rc = subprocess.call(cmd, cwd=cwd, env=env, stdout=log, stderr=subprocess.STDOUT)
+                # Own process group, so a hung run and every child it started (vLLM, SGLang) can be killed.
+                proc = subprocess.Popen(cmd, cwd=cwd, env=env, stdout=log, stderr=subprocess.STDOUT,
+                                        start_new_session=True)
+                try:
+                    rc = proc.wait(timeout=limit)
+                except subprocess.TimeoutExpired:
+                    os.killpg(proc.pid, signal.SIGKILL)
+                    proc.wait()
+                    rc = f"timeout after {limit} s"
             wall = time.time() - t0
             smi.terminate()
             smi.wait()
@@ -123,7 +162,7 @@ def main():
 
             log_tail = open(os.path.join(dirs["traces"], "run.log")).read().splitlines()[-30:]
             run_json = {
-                "config": config_path, "run": name, "model": model,
+                "config": config_path, "run": name, "model": model, "system": system,
                 "command": shlex.join(cmd), "env_overrides": run.get("env", {}),
                 "exit_code": rc, "wall_time_s": round(wall, 1),
                 "date": datetime.datetime.now().isoformat(timespec="seconds"),

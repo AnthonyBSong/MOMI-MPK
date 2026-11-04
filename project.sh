@@ -2,6 +2,8 @@
 # Limo entry point for Perlmutter. Calls only; script bodies live in scripts/.
 # Usage: ./project.sh setup            one-time machine setup (login node, no GPU)
 #        ./project.sh week1            week-1 GPU runs (1 A100-40GB, ~25 min) + analysis
+#        ./project.sh setup-baselines  vLLM and SGLang environments (login node, no GPU)
+#        ./project.sh baselines        MPK, PyTorch ladder, vLLM, SGLang under one protocol (1 A100-40GB)
 #        ./project.sh analyze <exp...> analysis only, e.g. experiments/Qwen3-0.6B_110226
 # Requires: Perlmutter, SLURM account m4999 (LIMO_ACCOUNT), see scripts/setup/env.sh.
 set -euo pipefail
@@ -19,10 +21,20 @@ case "${1:-}" in
       configs/system/tokens_per_step_sweep.json configs/system/split_kv.json
     "$ROOT/scripts/analysis/analyze_experiment.sh" "$ROOT"/experiments/Qwen3-*_"$(date +%m%d%y)"
     ;;
+  setup-baselines)
+    "$ROOT/scripts/setup/create_baseline_envs.sh"
+    "$ROOT/scripts/setup/download_burstgpt.sh"
+    ;;
+  baselines)  # requests a GPU allocation
+    "$ROOT/scripts/experiments/launch.sh" 02:00:00 \
+      configs/system/baseline_mpk_protocol.json configs/system/baseline_pytorch.json \
+      configs/system/baseline_vllm.json configs/system/baseline_sglang.json
+    "$ROOT/scripts/analysis/analyze_experiment.sh" "$ROOT"/experiments/Qwen3-*_"$(date +%m%d%y)"
+    ;;
   analyze)
     shift
     "$ROOT/scripts/analysis/analyze_experiment.sh" "$@"
     ;;
   *)
-    sed -n '3,6p' "$0"; exit 1 ;;
+    sed -n '3,8p' "$0"; exit 1 ;;
 esac

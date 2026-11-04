@@ -1,0 +1,41 @@
+{
+  "name": "baseline_vllm",
+  "description": "Shared protocol (scripts/experiments/baseline_common.py): Qwen3 in bfloat16 on one A100-40GB, the demo prompt as the same 39 token ids, greedy decoding, end-of-sequence ignored, 128 generated tokens, 3 measured repeats after a warm-up, time to first token and time per output token reported separately. vLLM at batch sizes 1 and 8, prefix caching off, maximum model length 512. default: as shipped (CUDA graphs, KV pool sized from gpu_memory_utilization). mpk_kv: KV pool fixed to MPK's size (16 pages x 4096 tokens). eager: no CUDA graphs.",
+  "system": "vllm",
+  "models": "configs/models/qwen3_dense.json",
+  "common_args": [
+    "--gen-tokens",
+    "128",
+    "--repeats",
+    "3",
+    "--batch-sizes",
+    "1",
+    "8",
+    "--max-model-len",
+    "512"
+  ],
+  "runs": [
+    {
+      "name": "vllm_default",
+      "args": [
+        "--mode",
+        "default"
+      ]
+    },
+    {
+      "name": "vllm_mpk_kv",
+      "args": [
+        "--mode",
+        "mpk_kv"
+      ]
+    },
+    {
+      "name": "vllm_eager",
+      "args": [
+        "--mode",
+        "eager"
+      ]
+    }
+  ],
+  "timeout_s": 900
+}

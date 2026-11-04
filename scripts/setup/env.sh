@@ -14,6 +14,10 @@ export LIMO_ROOT
 export LIMO_SHARED="${LIMO_SHARED:-/global/cfs/cdirs/m4999/team16}"
 export LIMO_ENV="${LIMO_ENV:-$SCRATCH/limo/envs/mpk}"
 export HF_HOME="${HF_HOME:-$LIMO_SHARED/hf_cache}"
+# Baseline systems (vLLM, SGLang) pin their own torch, so each has its own env (create_baseline_envs.sh).
+export LIMO_ENV_VLLM="${LIMO_ENV_VLLM:-$SCRATCH/limo/envs/vllm}"
+export LIMO_ENV_SGLANG="${LIMO_ENV_SGLANG:-$SCRATCH/limo/envs/sglang}"
+export TORCHINDUCTOR_CACHE_DIR="${TORCHINDUCTOR_CACHE_DIR:-$SCRATCH/limo/inductor_cache}"
 export MIRAGE_HOME="$LIMO_ROOT/mirage"
 
 _limo_opts=$-

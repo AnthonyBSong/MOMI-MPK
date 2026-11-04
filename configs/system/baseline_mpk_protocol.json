@@ -1,0 +1,42 @@
+{
+  "name": "baseline_mpk_protocol",
+  "description": "Shared protocol (scripts/experiments/baseline_common.py): Qwen3 in bfloat16 on one A100-40GB, the demo prompt as the same 39 token ids, greedy decoding, end-of-sequence ignored, 128 generated tokens, 3 measured repeats after a warm-up, time to first token and time per output token reported separately. MPK under the same protocol, 8 tokens per step. The demo times one whole mpk() call and recompiles the kernel every run, so each configuration is measured once: mpk_proto_1tok (max_seq_length 40: prompt plus 1 generated token) gives the time to first token, mpk_proto_128tok (max_seq_length 167) the full run, and the time per output token is their difference divided by 127. mpk_proto_b8_128tok runs 8 identical requests at once.",
+  "system": "mpk_demo",
+  "models": "configs/models/qwen3_dense.json",
+  "common_args": [
+    "--use-mirage",
+    "--ignore-eos",
+    "--max-num-batched-tokens",
+    "8"
+  ],
+  "runs": [
+    {
+      "name": "mpk_proto_1tok",
+      "args": [
+        "--max-seq-length",
+        "40",
+        "--max-num-batched-requests",
+        "1"
+      ]
+    },
+    {
+      "name": "mpk_proto_128tok",
+      "args": [
+        "--max-seq-length",
+        "167",
+        "--max-num-batched-requests",
+        "1"
+      ]
+    },
+    {
+      "name": "mpk_proto_b8_128tok",
+      "args": [
+        "--max-seq-length",
+        "167",
+        "--max-num-batched-requests",
+        "8"
+      ]
+    }
+  ],
+  "timeout_s": 600
+}

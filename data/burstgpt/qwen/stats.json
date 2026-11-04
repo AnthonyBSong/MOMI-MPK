@@ -1,0 +1,124 @@
+{
+  "source": "BurstGPT v2.0, BurstGPT_without_fails_1.csv (first two months, successful requests only)",
+  "qwen_conversion": {
+    "ratio": 1.0,
+    "measured_qwen_over_gpt": {
+      "english_prose": 1.002,
+      "python_code": 1.001,
+      "technical_markdown": 1.05
+    }
+  },
+  "requests": 1404294,
+  "duration_days": 61.0,
+  "by_model": {
+    "ChatGPT": 1189167,
+    "GPT-4": 215127
+  },
+  "by_log_type": {
+    "Conversation log": 145707,
+    "API log": 1258587
+  },
+  "prompt_tokens": {
+    "p1": 29,
+    "p10": 76,
+    "p25": 142,
+    "p50": 262,
+    "p75": 773,
+    "p90": 1824,
+    "p95": 2466,
+    "p99": 3389,
+    "mean": 621.6,
+    "max": 29665
+  },
+  "response_tokens": {
+    "p1": 1,
+    "p10": 3,
+    "p25": 7,
+    "p50": 36,
+    "p75": 136,
+    "p90": 276,
+    "p95": 466,
+    "p99": 1506,
+    "mean": 125.5,
+    "max": 7315
+  },
+  "total_tokens": {
+    "p1": 62,
+    "p10": 103,
+    "p25": 208,
+    "p50": 339,
+    "p75": 870,
+    "p90": 2285,
+    "p95": 2818,
+    "p99": 3674,
+    "mean": 747.2,
+    "max": 30306
+  },
+  "arrivals": {
+    "mean_rps": 0.266,
+    "requests_per_hour": {
+      "p50": 190,
+      "p95": 4143,
+      "mean": 959.2,
+      "max": 33305
+    },
+    "max_requests_in_one_minute": 1095,
+    "interarrival_cv": 13.21
+  },
+  "fits_in_total_tokens": {
+    "512": 61.69,
+    "1024": 77.38,
+    "2048": 87.88,
+    "4096": 99.66,
+    "32768": 100.0
+  },
+  "proposal_matrix_percentiles": {
+    "prompt": {
+      "32": 1.1,
+      "128": 21.3,
+      "512": 65.5
+    },
+    "response": {
+      "32": 48.3,
+      "128": 73.1
+    }
+  },
+  "notes": [
+    "fits_in_total_tokens and proposal_matrix_percentiles are the percent of requests at or below each value",
+    "interarrival_cv above 1 means burstier than a Poisson process"
+  ],
+  "by_model_and_log_type": {
+    "ChatGPT / API log": {
+      "requests": 1091749,
+      "prompt_p50": 221,
+      "response_p50": 26
+    },
+    "ChatGPT / Conversation log": {
+      "requests": 97418,
+      "prompt_p50": 533,
+      "response_p50": 229
+    },
+    "GPT-4 / API log": {
+      "requests": 166838,
+      "prompt_p50": 466,
+      "response_p50": 40
+    },
+    "GPT-4 / Conversation log": {
+      "requests": 48289,
+      "prompt_p50": 576,
+      "response_p50": 240
+    }
+  },
+  "window_peak_10min": {
+    "start_s": 3063660,
+    "day": 36,
+    "hour_of_day": 11,
+    "requests": 7188
+  },
+  "window_typical_10min": {
+    "start_s": 3061980,
+    "day": 36,
+    "hour_of_day": 10,
+    "requests": 45
+  }
+}

@@ -1,0 +1,47 @@
+{
+  "name": "baseline_pytorch",
+  "description": "Shared protocol (scripts/experiments/baseline_common.py): Qwen3 in bfloat16 on one A100-40GB, the demo prompt as the same 39 token ids, greedy decoding, end-of-sequence ignored, 128 generated tokens, 3 measured repeats after a warm-up, time to first token and time per output token reported separately. PyTorch ladder on one model implementation (HuggingFace Qwen3 with a static KV cache of 512 tokens, logits for the last position only), batch size 1. Each run adds one technique: eager; fusion (torch.compile, Inductor, no CUDA graph); cudagraph (CUDA graph replay of unfused kernels); fusion_cudagraph (torch.compile reduce-overhead: both).",
+  "system": "pytorch",
+  "models": "configs/models/qwen3_dense.json",
+  "common_args": [
+    "--gen-tokens",
+    "128",
+    "--repeats",
+    "3",
+    "--batch-sizes",
+    "1",
+    "--max-cache-len",
+    "512"
+  ],
+  "runs": [
+    {
+      "name": "pt_eager",
+      "args": [
+        "--mode",
+        "eager"
+      ]
+    },
+    {
+      "name": "pt_fusion",
+      "args": [
+        "--mode",
+        "fusion"
+      ]
+    },
+    {
+      "name": "pt_cudagraph",
+      "args": [
+        "--mode",
+        "cudagraph"
+      ]
+    },
+    {
+      "name": "pt_fusion_cudagraph",
+      "args": [
+        "--mode",
+        "fusion_cudagraph"
+      ]
+    }
+  ],
+  "timeout_s": 900
+}
