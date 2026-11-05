@@ -1,0 +1,10 @@
+run,positions,agree_excluding_nothing,agree_excluding_ids_0_63,agree_excluding_first_64_of_every_task,agree_excluding_first_64_of_tasks_2_96,mpk_tokens_in_a_first_block
+single request,100,98,88,89,99,10
+request 1 of 8,100,98,88,89,99,10
+request 2 of 8,100,73,97,98,74,0
+request 3 of 8,100,73,97,98,74,0
+request 4 of 8,100,73,97,98,74,0
+request 5 of 8,100,73,97,98,74,0
+request 6 of 8,100,73,97,98,74,0
+request 7 of 8,100,73,97,98,74,0
+request 8 of 8,100,77,96,97,78,1

@@ -106,3 +106,17 @@ def test_kvlog_validation(tmp_path):
     assert v["simulated"]["pages_per_request"] == {"0": 1, "1": 1}
     rows = list(csv.DictReader(open(tmp_path / "out" / "replay_comparison.csv")))
     assert rows[0]["run"] == "sim_mpk_kvlog" and rows[0]["simulated"] == "True"
+
+
+def test_kvlog_follows_moved_requests(tmp_path):
+    # Three requests in slots 0, 1, 2; request 0 finishes, requests 1 and 2 move down to slots 0 and 1.
+    log = tmp_path / "kv_events.csv"
+    write(log, ["index", "type", "group", "request_slot", "page"],
+          [[0, 3, -1, -1, -1], [1, 1, 0, 0, 7], [2, 1, 0, 1, 8], [3, 1, 0, 2, 9], [4, 3, -1, -1, -1],
+           [5, 2, 0, 0, 7], [6, 4, -1, 1, 0], [7, 4, -1, 2, 1], [8, 3, -1, -1, -1], [9, 2, 0, 1, 9],
+           [10, 3, -1, -1, -1], [11, 2, 0, 0, 8]])
+    sys.path.insert(0, os.path.join(ROOT, "scripts", "analysis"))
+    import compare_replays
+    f = compare_replays.kv_log_facts(str(log))
+    assert f["freed_at_step"] == {0: 2, 2: 3, 1: 4} and f["pages_per_request"] == {0: 1, 1: 1, 2: 1}
+    assert f["peak_pages_held"] == 3 and f["steps"] == 4

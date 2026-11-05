@@ -99,7 +99,7 @@ build a kernel, so with caches in home every vLLM and SGLang run failed. The che
 time: Qwen3-0.6B's checkpoint holds 1.40 GiB for 1.11 GiB of parameters, which would overstate the weights and
 the bandwidth estimate of vLLM and SGLang by about a quarter.
 
-## 2026-11-04: Batched MPK crashes on the A100; MPK is compared at batch 1 and checked against its KV log with one request (Bobby Zhang)
+## 2026-11-04: Batched MPK crashes on the A100; MPK is compared at batch 1 and checked against its KV log with one request (superseded below)
 Decision: MPK enters the baseline comparison at batch 1 only; the batch-8 rows of vLLM and SGLang have no MPK
 counterpart. The KV policy simulator takes its extra cost per token in a step from week 1's profiled 8-token
 prefill step, and is checked against MPK's KV page log on one request (`mpk_kvlog_r1`). The crash goes to the team
@@ -128,3 +128,19 @@ also profiled (`configs/system/baseline_pytorch_profile.json`: GPU operations, l
 Why: without CUDA graphs a decode step is bound by host launch time, which varies between shared nodes:
 Qwen3-0.6B fusion measured 8.5 ms per token on one node and 12.9 ms on another, eager 31.7 ms and 27.7 ms, while
 the graph modes repeat to within 0.01 ms. The profile separates GPU work from waiting for the host.
+
+## 2026-11-04: Batched MPK runs with a driver-side parameter fix; token-dependent MPK results wait for an output-layer fix (Bobby Zhang)
+Decision: `scripts/experiments/qwen3_driver.py` rearranges the A100 paged attention task's parameters into the layout
+MPK's A100 code generator reads (on by default; `--no-ampere-attention-fix` turns it off). MPK is now compared at
+batch 8 too (`configs/system/mpk_batch_fix.json`), and the KV policy simulator is checked against the real KV page
+log with eight requests. Results that depend on which tokens MPK generates are marked as affected until the output
+layer bug below is fixed; time, memory and KV page results are not affected. The proper fix for the code generator
+goes to the team fork and upstream.
+Why: the batched crash comes from MPK's Python side sending the attention parameters in the layout of the Hopper and
+Blackwell generators while the A100 generator reads the old one, so it used the bits of 1e-6 (897988541) as the KV
+page stride instead of 8192; page 0 is addressed correctly, every later page out of bounds. With the fix, one
+request gives the same 100 tokens at the same speed, 2 and 8 requests complete for all three models, and every one
+of eight requests frees its KV page one step after the simulator's finish step. A second bug remains: the scores in
+the first 64 of each output-layer task's 1,600 columns are wrong (tasks 2 to 96 for the first request, all 96 for
+later ones), found by feeding MPK's outputs back through the PyTorch model; details in
+`docs/report/week1/week1_report.pdf` (section "Problems found in MPK on the A100").

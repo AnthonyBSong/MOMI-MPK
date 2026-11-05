@@ -27,8 +27,11 @@ def load(path):
 
 
 def kv_log_facts(path):
-    """KV page events from MPK: type 1 alloc, 2 free, 3 step boundary, 4 request moved to another batch slot."""
+    """KV page events from MPK: type 1 alloc, 2 free, 3 step boundary, 4 request moved from batch slot
+    `request_slot` to slot `page` (MPK compacts the batch when an earlier request finishes). Requests are
+    numbered in the order they first get a page, which is their order in the sample."""
     steps, held, peak = 0, set(), 0
+    slot_req, finished_slots, next_req = {}, set(), 0
     allocs = collections.Counter()
     freed_at = {}
     for e in csv.DictReader(open(path)):
@@ -36,12 +39,20 @@ def kv_log_facts(path):
         if t == 3:
             steps += 1
         elif t == 1:
-            allocs[slot] += 1
+            if slot not in slot_req or slot in finished_slots:
+                slot_req[slot], next_req = next_req, next_req + 1
+                finished_slots.discard(slot)
+            allocs[slot_req[slot]] += 1
             held.add(page)
             peak = max(peak, len(held))
         elif t == 2:
             held.discard(page)
-            freed_at.setdefault(slot, steps)
+            if slot in slot_req:
+                freed_at.setdefault(slot_req[slot], steps)
+                finished_slots.add(slot)
+        elif t == 4:
+            slot_req[page] = slot_req.pop(slot)
+            finished_slots.discard(page)
     return {"steps": steps, "pages_per_request": dict(sorted(allocs.items())),
             "freed_at_step": dict(sorted(freed_at.items())), "peak_pages_held": peak}
 

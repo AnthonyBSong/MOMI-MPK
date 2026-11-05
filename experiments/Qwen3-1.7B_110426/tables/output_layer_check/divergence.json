@@ -1,0 +1,9 @@
+{
+  "position": 3,
+  "single_request_token": 11,
+  "second_request_token": 3837,
+  "score_difference_bfloat16": 15.875,
+  "score_difference_float32": 15.753,
+  "pytorch_choice_prompt_all_at_once": 11,
+  "pytorch_choice_prompt_second_request_chunks": 11
+}

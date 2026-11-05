@@ -1,4 +1,7 @@
 run,exit,gpu,mode,tokens_per_step,max_seq_len,split_kv,profiling,prompt_len,gen_len,timed_region_ms,ms_per_gen_token,wall_s,device_used_gib,torch_alloc_end_gib,torch_peak_alloc_gib,torch_reserved_gib,param_gib
+fix_b1_128tok,0,NVIDIA A100-SXM4-40GB,mpk,8,167,False,False,39,128,293.1,2.29,83.07,9.7969,8.427,8.4397,8.7129,1.1102
+fix_b2_128tok,0,NVIDIA A100-SXM4-40GB,mpk,8,167,False,False,39,128,312.2,2.439,77.51,9.7969,8.427,8.4397,8.7129,1.1102
+fix_b8_128tok,0,NVIDIA A100-SXM4-40GB,mpk,8,167,False,False,39,128,551.0,4.305,72.1,9.7969,8.427,8.4397,8.7129,1.1102
 mpk_proto_128tok,0,NVIDIA A100-SXM4-40GB,mpk,8,167,False,False,39,128,292.0,2.281,71.94,9.7969,8.427,8.4397,8.7129,1.1102
 mpk_proto_1tok,0,NVIDIA A100-SXM4-40GB,mpk,8,40,False,False,39,1,17.0,16.95,85.26,9.7969,8.427,8.4397,8.7129,1.1102
 mpk_proto_b8_128tok,1,NVIDIA A100-SXM4-40GB,mpk,8,167,False,False,,,,,,,,,,

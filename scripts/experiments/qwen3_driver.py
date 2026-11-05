@@ -9,6 +9,17 @@
 #     (baseline_common.synthetic_prompt_ids, seed = request index) instead of the demo prompt for all.
 #   - --kv-event-log PATH attaches MPK's KVEventLog (mirage/mpk/kv_planner.py) before compilation and, after
 #     the run, writes every KV page event (alloc, free, step boundary, move) to PATH as CSV plus a summary.
+#   - On the A100 (compute capability 8.0) the paged attention task's parameters are rearranged into the fixed
+#     10-entry form that MPK's A100 code generator reads (src/kernel/task_register.cc,
+#     register_paged_attention_task: group_id at index 8, page_stride_rows at 9). persistent_kernel.py emits the
+#     variable-length form of the Hopper and Blackwell generators (rotary_dim at 8, qk-norm eps bits at 9,
+#     group_id at 12, page_stride_rows at 13). K and V pages alternate in one pool, so page_stride_rows is
+#     8192 rows (two 4096-row pages) and the full 14-entry list is sent; the A100 generator took the rotary
+#     dimension (0) as group_id and the bits of 1e-6 (897988541) as the page stride. Page 0 was still addressed
+#     correctly, every later page out of bounds, so any batch of more than one request crashed with an illegal
+#     memory access (2026-11-04). --no-ampere-attention-fix turns this off.
+#   - With more than one request, --save-tokens also writes token_ids_per_request (each request's first
+#     generated tokens) so batched outputs can be compared with batch 1.
 import os as _os, sys as _sys
 _sys.path.insert(0, _os.path.join(_os.environ["MIRAGE_HOME"], "demo", "qwen3"))
 from models.modeling_qwen3 import Qwen3ForCausalLM, plan_qwen3_kv_cache
@@ -170,6 +181,8 @@ if __name__ == "__main__":
     parser.add_argument("--prompt-lengths", default=None,
                         help="Limo: comma-separated synthetic prompt length per request")
     parser.add_argument("--kv-event-log", default=None, help="Limo: write MPK's KV page events to this CSV")
+    parser.add_argument("--no-ampere-attention-fix", action="store_true",
+                        help="Limo: keep MPK's A100 attention parameter layout as is (crashes above batch 1)")
     parser.add_argument("--profiler-entries", type=int, default=3000 * 128,
                         help="Limo: profiler buffer entries (uint64); upstream default 3000*128")
     args = parser.parse_args()
@@ -400,6 +413,17 @@ if __name__ == "__main__":
             spec_decode_config=spec_decode_config,
             use_cutlass_kernel=args.use_cutlass_kernel
         )
+        if mpk.target_cc == 80 and not args.no_ampere_attention_fix:  # Limo: see the header
+            _register_task = mpk.kn_graph.register_task
+
+            def _ampere_register_task(bgraph, task_type, params=None, _register=_register_task):
+                if task_type == "paged_attention" and params is not None and len(params) != 10:
+                    p = list(params) + [0] * (14 - len(params))
+                    params = p[:6] + [p[6], p[7], p[12], p[13]]
+                return _register(bgraph, task_type, params)
+
+            mpk.kn_graph.register_task = _ampere_register_task
+            print("Limo: A100 paged attention parameters rearranged for MPK's A100 code generator")
         
         if spec_decode_config and spec_decode_config.method == "promptlookup":
             all_tokens = mpk.attach_input(torch_tensor=tokens, name="all_tokens")
@@ -1033,6 +1057,11 @@ if __name__ == "__main__":
                 "generate_length": tokens_generated,
                 "mode": "mpk",
             }
+            if total_num_requests > 1:  # Limo: every request's first generated tokens
+                out["token_ids_per_request"] = [
+                    tokens[r, prompt_lengths[r].item():min(step[r].item() + 1,
+                                                           prompt_lengths[r].item() + MAX_SAVE_TOKENS)].tolist()
+                    for r in range(total_num_requests)]
             with open(save_path, "w") as f:
                 json.dump(out, f, indent=2)
             print(f"Saved tokens to {save_path}")
