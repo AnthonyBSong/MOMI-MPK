@@ -2,10 +2,14 @@ sbatch launchers and run drivers for the workload matrix in configs/. Each run w
 
 | File | Does |
 |---|---|
-| `launch.sh <walltime> <config...>` | one 1-GPU allocation (A100-40GB, `-C "gpu&hbm40g"`) running each config |
-| `run_config.py <config>` | runs every model and run in a config; options `--dry-run`, `--only`, `--models`, `--date` |
-| `run_measured.py` | runs a driver inside one Python process and records wall time, PyTorch allocator peaks and GPU-level memory; saves the raw profiler buffer and MPK's tensor guid list; keeps a failed trace export from killing the run |
-| `qwen3_driver.py` | copy of MPK's `demo/qwen3/demo.py` at upstream commit 4d09bba; every difference is listed in its header (the only functional one is `--profiler-entries`) |
+| `launch.sh <walltime> <config...>` | one 1-GPU allocation (A100-40GB, `-C "gpu&hbm40g"`) running the GPU runs of each config; `LIMO_DATE=MMDDYY` files them under an existing experiment folder |
+| `run_config.py <config>` | runs every model and run in a config with the right Python environment; options `--dry-run`, `--harness-dry-run` (validates without a GPU), `--only`, `--models`, `--date`, `--gpu-only`, `--cpu-only`; a per-run time limit kills a hung run with all its child processes |
+| `run_measured.py` | runs the MPK driver inside one Python process and records wall time, PyTorch allocator peaks and GPU-level memory; saves the raw profiler buffer and MPK's tensor guid list |
+| `qwen3_driver.py` | copy of MPK's `demo/qwen3/demo.py` at upstream commit 4d09bba; every difference is listed in its header (profiler buffer size, one synthetic prompt length per request, MPK's KV page event log) |
+| `baseline_common.py` | the measurement protocol shared by every baseline: the same 39 prompt token ids, greedy decoding, end-of-sequence ignored, 128 generated tokens, time to first token and time per output token measured separately, repeats, one metrics schema; also the synthetic Qwen prompt generator |
+| `hf_torch_baseline.py` | PyTorch ladder on HuggingFace Qwen3 with a static KV cache: eager, fusion only, CUDA graph only, fusion with CUDA graph |
+| `vllm_baseline.py`, `sglang_baseline.py` | vLLM and SGLang under the protocol, batch sizes 1 and 8, in three modes: as shipped, KV pool the size of MPK's, no CUDA graphs |
+| `replay_burstgpt.py` | replays BurstGPT request mixes through vLLM or SGLang, or a KV policy simulator, and records live and allocated KV memory over time |
 
 The config format is documented in `run_config.py`. MPK compiles its GPU kernel with nvcc (about 50 s) at the start
 of every `--use-mirage` run, so budget about 75 s (Qwen3-0.6B, Qwen3-1.7B) to 100 s (Qwen3-8B) of GPU per MPK run.

@@ -28,4 +28,13 @@ for exp in "$@"; do
     echo "profile  $run"
   done
   python "$A/summarize_runs.py" "$exp" "$exp/tables"
+  # Serving-system baselines (configs/system/baseline_*.json), if this experiment folder has any.
+  if compgen -G "$exp/tables/pt_*" > /dev/null || compgen -G "$exp/tables/vllm_*" > /dev/null \
+     || compgen -G "$exp/tables/mpk_proto_*" > /dev/null; then
+    python "$A/compare_baselines.py" "$exp" "$exp/tables" > /dev/null && echo "compare  baseline_comparison.csv"
+  fi
+  # BurstGPT replays and KV policy simulations (configs/workloads/burstgpt_qwen.json), if any.
+  if compgen -G "$exp/tables/sim_*" > /dev/null || compgen -G "$exp/tables/replay_*" > /dev/null; then
+    python "$A/compare_replays.py" "$exp" "$exp/tables" > /dev/null && echo "compare  replay_comparison.csv"
+  fi
 done
