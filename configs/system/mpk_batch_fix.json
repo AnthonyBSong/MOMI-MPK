@@ -1,0 +1,31 @@
+{
+  "name": "mpk_batch_fix",
+  "description": "Batched MPK on the A100 with the attention parameter fix in scripts/experiments/qwen3_driver.py (see its header: MPK's A100 code generator read the page stride past the end of the parameter list, so every KV page after page 0 was addressed out of bounds). Shared protocol prompt (39 tokens), 8 tokens per step, end-of-sequence ignored, max_seq_length 167 (128 generated tokens). fix_b1_128tok checks that batch 1 is unchanged against mpk_proto_128tok of configs/system/baseline_mpk_protocol.json; fix_b2_128tok and fix_b8_128tok run 2 and 8 identical requests, whose tokens must equal the batch-1 tokens.",
+  "system": "mpk_demo",
+  "models": "configs/models/qwen3_dense.json",
+  "common_args": [
+    "--use-mirage",
+    "--ignore-eos",
+    "--max-num-batched-tokens",
+    "8",
+    "--max-seq-length",
+    "167"
+  ],
+  "runs": [
+    {
+      "name": "fix_b1_128tok",
+      "models": ["Qwen/Qwen3-0.6B"],
+      "args": ["--max-num-batched-requests", "1"]
+    },
+    {
+      "name": "fix_b2_128tok",
+      "models": ["Qwen/Qwen3-0.6B"],
+      "args": ["--max-num-batched-requests", "2"]
+    },
+    {
+      "name": "fix_b8_128tok",
+      "args": ["--max-num-batched-requests", "8"]
+    }
+  ],
+  "timeout_s": 600
+}

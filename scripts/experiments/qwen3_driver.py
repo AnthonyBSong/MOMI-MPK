@@ -9,6 +9,23 @@
 #     (baseline_common.synthetic_prompt_ids, seed = request index) instead of the demo prompt for all.
 #   - --kv-event-log PATH attaches MPK's KVEventLog (mirage/mpk/kv_planner.py) before compilation and, after
 #     the run, writes every KV page event (alloc, free, step boundary, move) to PATH as CSV plus a summary.
+#   - On the A100 (compute capability 8.0) the paged attention task's parameters are rearranged into the fixed
+#     10-entry form that MPK's A100 code generator reads (src/kernel/task_register.cc,
+#     register_paged_attention_task: group_id at index 8, page_stride_rows at 9). persistent_kernel.py emits the
+#     variable-length form of the Hopper and Blackwell generators (rotary_dim at 8, qk-norm eps bits at 9,
+#     group_id at 12, page_stride_rows at 13). K and V pages alternate in one pool, so page_stride_rows is
+#     8192 rows (two 4096-row pages) and the full 14-entry list is sent; the A100 generator took the rotary
+#     dimension (0) as group_id and the bits of 1e-6 (897988541) as the page stride. Page 0 was still addressed
+#     correctly, every later page out of bounds, so any batch of more than one request crashed with an illegal
+#     memory access (2026-11-04). --no-ampere-attention-fix turns this off.
+#   - With more than one request, --save-tokens also writes token_ids_per_request (each request's first
+#     generated tokens) so batched outputs can be compared with batch 1.
+#   - --dump-output-layer PATH allocates the output layer's input (rmsnorm_out), its scores (argmax_in) and the
+#     per-task maxima (argmax_part_value, argmax_part_index) as torch tensors attached to MPK instead of MPK's own
+#     buffers, and after the run saves them with torch.save, so the last step's output layer can be checked
+#     (scripts/analysis/check_output_layer_dump.py). It also saves which rows of MPK's padded copy of the
+#     output-layer weights differ from the model's after the run, and the first 64 rows of each task's weights.
+#     Off by default.
 import os as _os, sys as _sys
 _sys.path.insert(0, _os.path.join(_os.environ["MIRAGE_HOME"], "demo", "qwen3"))
 from models.modeling_qwen3 import Qwen3ForCausalLM, plan_qwen3_kv_cache
@@ -170,6 +187,10 @@ if __name__ == "__main__":
     parser.add_argument("--prompt-lengths", default=None,
                         help="Limo: comma-separated synthetic prompt length per request")
     parser.add_argument("--kv-event-log", default=None, help="Limo: write MPK's KV page events to this CSV")
+    parser.add_argument("--no-ampere-attention-fix", action="store_true",
+                        help="Limo: keep MPK's A100 attention parameter layout as is (crashes above batch 1)")
+    parser.add_argument("--dump-output-layer", default=None,
+                        help="Limo: save the last step's output-layer input, scores and per-task maxima to this file")
     parser.add_argument("--profiler-entries", type=int, default=3000 * 128,
                         help="Limo: profiler buffer entries (uint64); upstream default 3000*128")
     args = parser.parse_args()
@@ -400,6 +421,17 @@ if __name__ == "__main__":
             spec_decode_config=spec_decode_config,
             use_cutlass_kernel=args.use_cutlass_kernel
         )
+        if mpk.target_cc == 80 and not args.no_ampere_attention_fix:  # Limo: see the header
+            _register_task = mpk.kn_graph.register_task
+
+            def _ampere_register_task(bgraph, task_type, params=None, _register=_register_task):
+                if task_type == "paged_attention" and params is not None and len(params) != 10:
+                    p = list(params) + [0] * (14 - len(params))
+                    params = p[:6] + [p[6], p[7], p[12], p[13]]
+                return _register(bgraph, task_type, params)
+
+            mpk.kn_graph.register_task = _ampere_register_task
+            print("Limo: A100 paged attention parameters rearranged for MPK's A100 code generator")
         
         if spec_decode_config and spec_decode_config.method == "promptlookup":
             all_tokens = mpk.attach_input(torch_tensor=tokens, name="all_tokens")
@@ -426,12 +458,15 @@ if __name__ == "__main__":
             name="embed_out",
             io_category="cuda_tensor",
         )
-        rmsnorm_out = mpk.new_tensor(
-            dims=(args.max_num_batched_tokens, hidden_size),
-            dtype=mi.bfloat16,
-            name="rmsnorm_out",
-            io_category="cuda_tensor",
-        )
+        dump_tensors = {}
+
+        def _buffer(name, dims, dtype, torch_dtype):  # Limo: see --dump-output-layer in the header
+            if args.dump_output_layer is None:
+                return mpk.new_tensor(dims=dims, dtype=dtype, name=name, io_category="cuda_tensor")
+            dump_tensors[name] = torch.zeros(dims, dtype=torch_dtype, device="cuda")
+            return mpk.attach_input(torch_tensor=dump_tensors[name], name=name)
+
+        rmsnorm_out = _buffer("rmsnorm_out", (args.max_num_batched_tokens, hidden_size), mi.bfloat16, torch.bfloat16)
         attn_in = mpk.new_tensor(
             dims=(args.max_num_batched_tokens, fused_outdim_1 // world_size), # [6, 6144]
             dtype=mi.bfloat16,
@@ -500,24 +535,11 @@ if __name__ == "__main__":
             name="mlp_final",
             io_category="nvshmem_tensor" if world_size > 1 else "cuda_tensor",
         )
-        argmax_in = mpk.new_tensor(
-            dims=(args.max_num_batched_tokens, vocab_size),
-            dtype=mi.bfloat16,
-            name="argmax_in",
-            io_category="cuda_tensor",
-        )
-        argmax_part_value = mpk.new_tensor(
-            dims=(args.max_num_batched_tokens, mpk.num_workers),
-            dtype=mi.bfloat16,
-            name="argmax_part_value",
-            io_category="cuda_tensor",
-        )
-        argmax_part_index = mpk.new_tensor(
-            dims=(args.max_num_batched_tokens, mpk.num_workers),
-            dtype=mi.int64,
-            name="argmax_part_index",
-            io_category="cuda_tensor",
-        )
+        argmax_in = _buffer("argmax_in", (args.max_num_batched_tokens, vocab_size), mi.bfloat16, torch.bfloat16)
+        argmax_part_value = _buffer("argmax_part_value", (args.max_num_batched_tokens, mpk.num_workers),
+                                    mi.bfloat16, torch.bfloat16)
+        argmax_part_index = _buffer("argmax_part_index", (args.max_num_batched_tokens, mpk.num_workers),
+                                    mi.int64, torch.int64)
         # Temperature/top-k/top-p sampling keeps its candidates in fp32 and
         # needs topk_max + 2 slots per worker (candidates, chunk max, chunk
         # exp-sum); greedy decoding keeps using the argmax buffers above.
@@ -999,6 +1021,16 @@ if __name__ == "__main__":
             with open(_os.path.splitext(args.kv_event_log)[0] + "_summary.json", "w") as _f:
                 _json.dump(_summary, _f, indent=2)
 
+        if args.dump_output_layer is not None:  # Limo: the last step's output layer, see the header
+            vocab = model.config.vocab_size
+            lm_head_check = {  # MPK's padded copy of the output-layer weights, after the run
+                "rows_changed": (lm_head_weight[:vocab] != model.lm_head.weight).any(1).nonzero().flatten().cpu(),
+                "padding_rows_nonzero": (lm_head_weight[vocab:] != 0).any(1).nonzero().flatten().cpu() + vocab,
+                "first_block_rows": lm_head_weight.view(mpk.num_workers, -1, hidden_size)[:, :64].cpu()}
+            torch.save({"tensors": {k: v.cpu() for k, v in dump_tensors.items()}, "lm_head_check": lm_head_check,
+                        "num_workers": mpk.num_workers, "step": step.cpu(),
+                        "prompt_lengths": prompt_lengths.cpu(), "tokens": tokens.cpu()}, args.dump_output_layer)
+            print(f"Saved the output layer's last step to {args.dump_output_layer}")
         print("tokens.shape = ", tokens.shape)
         for r in range(total_num_requests):
             generated_ids = tokens[r, : step[r] + 1]
@@ -1033,6 +1065,11 @@ if __name__ == "__main__":
                 "generate_length": tokens_generated,
                 "mode": "mpk",
             }
+            if total_num_requests > 1:  # Limo: every request's first generated tokens
+                out["token_ids_per_request"] = [
+                    tokens[r, prompt_lengths[r].item():min(step[r].item() + 1,
+                                                           prompt_lengths[r].item() + MAX_SAVE_TOKENS)].tolist()
+                    for r in range(total_num_requests)]
             with open(save_path, "w") as f:
                 json.dump(out, f, indent=2)
             print(f"Saved tokens to {save_path}")

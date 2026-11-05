@@ -7,9 +7,10 @@ burstgpt_qwen.json) and writes <out_dir>/replay_comparison.csv, one row per run:
 max_running (concurrent requests allowed), requests, dropped, completed, makespan_s, output_tokens_per_s, ttft p50/p95, tpot p50/p95, live and allocated
 KV tokens (mean and peak while any request holds KV), KV granularity and pool, peak_pool_use_pct, and
 unused_in_allocated_pct (share of allocated KV slots holding no token, averaged over time).
-If tables/mpk_kvlog/kv_events.csv (real MPK) and tables/sim_mpk_kvlog/ (the simulator on the same requests)
-both exist, also writes <out_dir>/kvlog_validation.json: steps, pages allocated per request, the step at which
-each request's pages are freed, and the peak number of pages held at once, real versus simulated.
+For every tables/mpk_kvlog*/kv_events.csv (real MPK) with a tables/sim_<run>/ twin (the simulator on the same
+requests), also writes <out_dir>/kvlog_validation<suffix>.json (mpk_kvlog_r1 -> kvlog_validation_r1.json):
+steps, pages allocated per request, the step at which each request's pages are freed, and the peak number of
+pages held at once, real versus simulated.
 """
 import argparse
 import collections
@@ -26,8 +27,11 @@ def load(path):
 
 
 def kv_log_facts(path):
-    """KV page events from MPK: type 1 alloc, 2 free, 3 step boundary, 4 request moved to another batch slot."""
+    """KV page events from MPK: type 1 alloc, 2 free, 3 step boundary, 4 request moved from batch slot
+    `request_slot` to slot `page` (MPK compacts the batch when an earlier request finishes). Requests are
+    numbered in the order they first get a page, which is their order in the sample."""
     steps, held, peak = 0, set(), 0
+    slot_req, finished_slots, next_req = {}, set(), 0
     allocs = collections.Counter()
     freed_at = {}
     for e in csv.DictReader(open(path)):
@@ -35,12 +39,20 @@ def kv_log_facts(path):
         if t == 3:
             steps += 1
         elif t == 1:
-            allocs[slot] += 1
+            if slot not in slot_req or slot in finished_slots:
+                slot_req[slot], next_req = next_req, next_req + 1
+                finished_slots.discard(slot)
+            allocs[slot_req[slot]] += 1
             held.add(page)
             peak = max(peak, len(held))
         elif t == 2:
             held.discard(page)
-            freed_at.setdefault(slot, steps)
+            if slot in slot_req:
+                freed_at.setdefault(slot_req[slot], steps)
+                finished_slots.add(slot)
+        elif t == 4:
+            slot_req[page] = slot_req.pop(slot)
+            finished_slots.discard(page)
     return {"steps": steps, "pages_per_request": dict(sorted(allocs.items())),
             "freed_at_step": dict(sorted(freed_at.items())), "peak_pages_held": peak}
 
@@ -83,9 +95,13 @@ def main():
         for r in rows:
             print("| " + " | ".join("" if r[c] is None else str(r[c]) for c in cols) + " |")
 
-    log = os.path.join(t, "mpk_kvlog", "kv_events.csv")
-    sim = os.path.join(t, "sim_mpk_kvlog")
-    if os.path.exists(log) and os.path.exists(os.path.join(sim, "requests.csv")):
+    # Each real MPK run with its KV page log (mpk_kvlog, mpk_kvlog_r1, ...) against its simulated twin (sim_<run>).
+    for run in sorted(os.listdir(t)) if os.path.isdir(t) else []:
+        log = os.path.join(t, run, "kv_events.csv")
+        sim = os.path.join(t, "sim_" + run)
+        if not run.startswith("mpk_kvlog") or not os.path.exists(log) or \
+                not os.path.exists(os.path.join(sim, "requests.csv")):
+            continue
         real = kv_log_facts(log)
         sm = load(os.path.join(sim, "metrics.json"))
         sreq = list(csv.DictReader(open(os.path.join(sim, "requests.csv"))))
@@ -98,10 +114,9 @@ def main():
         report = {"real_mpk": real, "simulated": simulated,
                   "note": "MPK frees a request's pages when it prepares the step after the request finished, so a "
                           "real free step one higher than the simulated finish step is a match"}
-        with open(os.path.join(args.out_dir, "kvlog_validation.json"), "w") as f:
+        with open(os.path.join(args.out_dir, "kvlog_validation" + run[len("mpk_kvlog"):] + ".json"), "w") as f:
             json.dump(report, f, indent=2)
-        print(json.dumps(report, indent=2))
-
+        print(run, json.dumps(report, indent=2))
 
 if __name__ == "__main__":
     main()

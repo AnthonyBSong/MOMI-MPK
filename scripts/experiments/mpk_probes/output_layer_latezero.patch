@@ -1,0 +1,21 @@
+--- a/include/mirage/persistent_kernel/tasks/ampere/linear.cuh
++++ b/include/mirage/persistent_kernel/tasks/ampere/linear.cuh
+@@ -388,6 +388,18 @@
+         } // loop for NUM_ITERS_K
+       }   // loop for FORLOOP_RANGE
+ 
++      // Limo probe "latezero": without a residual, zero the shared-memory accumulator again right before the result
++      // is added, so anything written into it during the main loop is discarded.
++      if (!residual) {
++        __syncthreads();
++#pragma unroll
++        for (int i = threadIdx.x; i < BATCH_SIZE * OUTPUT_ATOM_SIZE / CHUNK_SIZE; i += NUM_THREADS) {
++          int row = i / (OUTPUT_ATOM_SIZE / CHUNK_SIZE);
++          int dst_col = (i % (OUTPUT_ATOM_SIZE / CHUNK_SIZE)) << log2_CHUNK_SIZE;
++          *((__uint128_t *)((void *)&output_smem.at(row, dst_col))) = 0ul;
++        }
++        __syncthreads();
++      }
+ #pragma unroll
+       for (uint32_t i = 0; i < 4; i++) {
+         int row_in_warp = (lane_idx >> 2) + ((i & 0x1) << 3);

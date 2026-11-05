@@ -16,7 +16,7 @@ Config format (JSON):
      "gpu": true,                  # false: no nvidia-smi sampling (CPU-only runs such as replay_sim)
      # per run, optional: "models": [...] (run only for these), "model_args": {model: [...]} (extra args),
      # and "{tables}" / "{traces}" inside args expand to that run's folders
-     "runs": [{"name": "mpk_8tok", "args": [...], "env": {...},
+     "runs": [{"name": "mpk_8tok", "args": [...], "env": {...},   # env values expand $VARS
                "tgraph": true,      # save task graph + generated CUDA (--output-dir)
                "profile": true,     # save raw profiler buffer + Perfetto/CSV trace
                "script": "upstream" # optional: run mirage's demo.py instead of qwen3_driver.py
@@ -138,7 +138,8 @@ def main():
                 cmd = ([baseline_python(system), os.path.join(HERE, HARNESS[system]), "--model", model] + run_args
                        + ["--metrics", os.path.join(dirs["tables"], "metrics.json"),
                           "--output", os.path.join(dirs["tables"], "output.json")])
-            env = dict(os.environ, HF_HUB_OFFLINE="1", **run.get("env", {}))
+            env = dict(os.environ, HF_HUB_OFFLINE="1",
+                       **{k: os.path.expandvars(v) for k, v in run.get("env", {}).items()})
             print(f"=== {tag} {name}: {shlex.join(cmd)}", flush=True)
             if args.dry_run:
                 continue

@@ -44,6 +44,8 @@ memory and time of a dense model depend on the length, not the content.
   - `hourly_profile.csv`: mean and maximum requests for each hour of the day.
   - `kvlog_8.csv`: 8 requests that arrive together and each run to 512 tokens in total, for checking the KV
     policy simulator against MPK's own KV page log.
+  - `kvlog_1.csv`: the first of those requests alone (245-token prompt). Batched MPK crashes on the A100 at
+    upstream commit 4d09bba, so the check against the real kernel uses this one request.
 
 **How it is replayed.** `scripts/experiments/replay_burstgpt.py` sends the requests of a sample at their arrival
 times (optionally compressed) through vLLM or SGLang, each with its own prompt and response length, and records

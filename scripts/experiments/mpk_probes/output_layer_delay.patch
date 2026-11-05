@@ -1,0 +1,18 @@
+diff -ru a/include/mirage/persistent_kernel/tasks/ampere/linear.cuh b/include/mirage/persistent_kernel/tasks/ampere/linear.cuh
+--- a/include/mirage/persistent_kernel/tasks/ampere/linear.cuh
++++ b/include/mirage/persistent_kernel/tasks/ampere/linear.cuh
+@@ -47,6 +47,14 @@
+                                               void *output_ptr,
+                                               int num_active_tokens,
+                                               bool residual) {
++  // Limo probe "delay": the output layer (the only linear task with more than one 64-column block) spins
++  // 50,000 clock cycles (about 35 us on the A100) before reading its input.
++  if constexpr (OUTPUT_SIZE > 64) {
++    long long const t0 = clock64();
++    while (clock64() - t0 < 50000) {
++    }
++    __syncthreads();
++  }
+   constexpr int CHUNK_SIZE = 16 / sizeof(T);
+   constexpr int OUTPUT_ATOM_SIZE = OUTPUT_SIZE <= 64 ? OUTPUT_SIZE : 64;
+   constexpr int log2_OUTPUT_ATOM_SIZE = log2_constexpr(OUTPUT_ATOM_SIZE);

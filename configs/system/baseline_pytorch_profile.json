@@ -1,0 +1,57 @@
+{
+  "name": "baseline_pytorch_profile",
+  "description": "PyTorch ladder of configs/system/baseline_pytorch.json run again with --profile-steps 16: after the timed repeats, 16 decode steps under torch.profiler give, per generated token, the GPU operations, host kernel-launch calls, CUDA graph launches, GPU time, and GPU time as a share of the time per output token. Separate runs (prof_<mode>) so that profiling never touches the timed pt_<mode> runs; scripts/analysis/compare_baselines.py adds the profile to each pt_<mode> row.",
+  "system": "pytorch",
+  "models": "configs/models/qwen3_dense.json",
+  "common_args": [
+    "--gen-tokens",
+    "128",
+    "--repeats",
+    "3",
+    "--batch-sizes",
+    "1",
+    "--max-cache-len",
+    "512"
+  ],
+  "runs": [
+    {
+      "name": "prof_eager",
+      "args": [
+        "--mode",
+        "eager",
+        "--profile-steps",
+        "16"
+      ]
+    },
+    {
+      "name": "prof_cudagraph",
+      "args": [
+        "--mode",
+        "cudagraph",
+        "--profile-steps",
+        "16"
+      ]
+    },
+    {
+      "name": "prof_fusion",
+      "args": [
+        "--mode",
+        "fusion",
+        "--profile-steps",
+        "16"
+      ],
+      "timeout_s": 1200
+    },
+    {
+      "name": "prof_fusion_cudagraph",
+      "args": [
+        "--mode",
+        "fusion_cudagraph",
+        "--profile-steps",
+        "16"
+      ],
+      "timeout_s": 1200
+    }
+  ],
+  "timeout_s": 900
+}

@@ -36,6 +36,7 @@ def test_convert(tmp_path):
     assert len(list(csv.DictReader(open(out / "random_1000.csv")))) == 1000
     kv = list(csv.DictReader(open(out / "kvlog_8.csv")))
     assert len(kv) == 8 and all(int(r["qwen_prompt_tokens"]) + int(r["qwen_response_tokens"]) == 512 for r in kv)
+    assert list(csv.DictReader(open(out / "kvlog_1.csv"))) == kv[:1]
     assert s["if_chinese_ratio"]["prompt_tokens"]["max"] < s["prompt_tokens"]["max"]
 
 
@@ -93,11 +94,29 @@ def test_kvlog_validation(tmp_path):
           [[0, 3, -1, -1, -1], [1, 1, 0, 0, 5], [2, 1, 0, 1, 6], [3, 3, -1, -1, -1], [4, 3, -1, -1, -1],
            [5, 2, 0, 0, 5], [6, 3, -1, -1, -1], [7, 2, 0, 1, 6]])
     (exp / "tables" / "summary.csv").write_text("run\n")   # a plain file next to the run folders
+    import shutil
+    shutil.copytree(log, exp / "tables" / "mpk_kvlog_r1")      # every mpk_kvlog* run pairs with sim_<run>
+    shutil.copytree(sim, exp / "tables" / "sim_mpk_kvlog_r1")
     subprocess.check_call([sys.executable, os.path.join(ROOT, "scripts", "analysis", "compare_replays.py"),
                            str(exp), str(tmp_path / "out")], stdout=subprocess.DEVNULL)
+    assert json.loads((tmp_path / "out" / "kvlog_validation_r1.json").read_text())["real_mpk"]["steps"] == 4
     v = json.loads((tmp_path / "out" / "kvlog_validation.json").read_text())
     assert v["real_mpk"]["steps"] == 4 and v["real_mpk"]["peak_pages_held"] == 2
     assert v["real_mpk"]["freed_at_step"] == {"0": 3, "1": 4} and v["simulated"]["finish_step"] == {"0": 2, "1": 3}
     assert v["simulated"]["pages_per_request"] == {"0": 1, "1": 1}
     rows = list(csv.DictReader(open(tmp_path / "out" / "replay_comparison.csv")))
     assert rows[0]["run"] == "sim_mpk_kvlog" and rows[0]["simulated"] == "True"
+
+
+def test_kvlog_follows_moved_requests(tmp_path):
+    # Three requests in slots 0, 1, 2; request 0 finishes, requests 1 and 2 move down to slots 0 and 1.
+    log = tmp_path / "kv_events.csv"
+    write(log, ["index", "type", "group", "request_slot", "page"],
+          [[0, 3, -1, -1, -1], [1, 1, 0, 0, 7], [2, 1, 0, 1, 8], [3, 1, 0, 2, 9], [4, 3, -1, -1, -1],
+           [5, 2, 0, 0, 7], [6, 4, -1, 1, 0], [7, 4, -1, 2, 1], [8, 3, -1, -1, -1], [9, 2, 0, 1, 9],
+           [10, 3, -1, -1, -1], [11, 2, 0, 0, 8]])
+    sys.path.insert(0, os.path.join(ROOT, "scripts", "analysis"))
+    import compare_replays
+    f = compare_replays.kv_log_facts(str(log))
+    assert f["freed_at_step"] == {0: 2, 2: 3, 1: 4} and f["pages_per_request"] == {0: 1, 1: 1, 2: 1}
+    assert f["peak_pages_held"] == 3 and f["steps"] == 4

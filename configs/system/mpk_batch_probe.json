@@ -1,0 +1,57 @@
+{
+  "name": "mpk_batch_probe",
+  "description": "Finds which batched MPK configurations run on the A100 at upstream commit 4d09bba (the protocol's batch-8 runs crash with an illegal memory access). Qwen3-0.6B, 8 tokens per step, end-of-sequence ignored. MPK's own batch test (tests/ci-tests/run_batch_perf.py) only uses 1-token prompts.",
+  "system": "mpk_demo",
+  "models": [
+    "Qwen/Qwen3-0.6B"
+  ],
+  "timeout_s": 300,
+  "common_args": [
+    "--use-mirage",
+    "--ignore-eos",
+    "--max-num-batched-tokens",
+    "8"
+  ],
+  "runs": [
+    {
+      "name": "probe_b8_prompt1_seq512",
+      "args": [
+        "--max-num-batched-requests",
+        "8",
+        "--max-seq-length",
+        "512",
+        "--prompt-lengths",
+        "1,1,1,1,1,1,1,1"
+      ]
+    },
+    {
+      "name": "probe_b8_prompt39_seq512",
+      "args": [
+        "--max-num-batched-requests",
+        "8",
+        "--max-seq-length",
+        "512"
+      ]
+    },
+    {
+      "name": "probe_b2_prompt39_seq167",
+      "args": [
+        "--max-num-batched-requests",
+        "2",
+        "--max-seq-length",
+        "167"
+      ]
+    },
+    {
+      "name": "probe_b8_prompt1_seq167",
+      "args": [
+        "--max-num-batched-requests",
+        "8",
+        "--max-seq-length",
+        "167",
+        "--prompt-lengths",
+        "1,1,1,1,1,1,1,1"
+      ]
+    }
+  ]
+}

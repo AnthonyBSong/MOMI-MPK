@@ -162,7 +162,9 @@ def run_sglang(args, reqs, m):
         async for chunk in gen:
             yield chunk["meta_info"]["completion_tokens"]
 
-    asyncio.run(replay_engine(reqs, submit))
+    # The engine owns an event loop, and get_server_info() above already started its result handler on it; under
+    # asyncio.run (a new loop) no result ever reaches the requests, which wait forever (seen 2026-11-04).
+    engine.loop.run_until_complete(replay_engine(reqs, submit))
     engine.shutdown()
     return gran, cap
 

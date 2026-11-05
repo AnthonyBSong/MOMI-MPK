@@ -1,0 +1,14 @@
+diff -ru a/include/mirage/persistent_kernel/tasks/ampere/linear.cuh b/include/mirage/persistent_kernel/tasks/ampere/linear.cuh
+--- a/include/mirage/persistent_kernel/tasks/ampere/linear.cuh
++++ b/include/mirage/persistent_kernel/tasks/ampere/linear.cuh
+@@ -47,6 +47,10 @@
+                                               void *output_ptr,
+                                               int num_active_tokens,
+                                               bool residual) {
++  // Limo probe "drain": wait for any asynchronous copy still in flight from this worker's previous task
++  // before touching shared memory.
++  cp_async_wait<0>();
++  __syncthreads();
+   constexpr int CHUNK_SIZE = 16 / sizeof(T);
+   constexpr int OUTPUT_ATOM_SIZE = OUTPUT_SIZE <= 64 ? OUTPUT_SIZE : 64;
+   constexpr int log2_OUTPUT_ATOM_SIZE = log2_constexpr(OUTPUT_ATOM_SIZE);
