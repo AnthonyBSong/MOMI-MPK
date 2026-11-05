@@ -1,0 +1,23 @@
+{
+  "real_mpk": {
+    "steps": 298,
+    "pages_per_request": {
+      "0": 1
+    },
+    "freed_at_step": {
+      "0": 298
+    },
+    "peak_pages_held": 1
+  },
+  "simulated": {
+    "steps": 297,
+    "pages_per_request": {
+      "0": 1
+    },
+    "finish_step": {
+      "0": 297
+    },
+    "peak_pages_held": 1
+  },
+  "note": "MPK frees a request's pages when it prepares the step after the request finished, so a real free step one higher than the simulated finish step is a match"
+}

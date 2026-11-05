@@ -1,0 +1,96 @@
+{
+  "system": "vllm",
+  "mode": "mpk_kv",
+  "model": "Qwen/Qwen3-0.6B",
+  "protocol": {
+    "prompt_tokens": 39,
+    "gen_tokens": 128,
+    "repeats": 3,
+    "batch_sizes": [
+      1,
+      8
+    ],
+    "greedy": true,
+    "ignore_eos": true
+  },
+  "latency": {
+    "1": {
+      "ttft_ms": {
+        "values": [
+          13.947,
+          13.173,
+          13.229
+        ],
+        "median": 13.229,
+        "min": 13.173,
+        "max": 13.947
+      },
+      "e2e_ms": {
+        "values": [
+          297.942,
+          298.584,
+          299.691
+        ],
+        "median": 298.584,
+        "min": 297.942,
+        "max": 299.691
+      },
+      "tpot_ms": {
+        "median": 2.247
+      },
+      "throughput_tok_s": 428.69
+    },
+    "8": {
+      "ttft_ms": {
+        "values": [
+          14.581,
+          13.919,
+          14.395
+        ],
+        "median": 14.395,
+        "min": 13.919,
+        "max": 14.581
+      },
+      "e2e_ms": {
+        "values": [
+          375.191,
+          375.175,
+          375.618
+        ],
+        "median": 375.191,
+        "min": 375.175,
+        "max": 375.618
+      },
+      "tpot_ms": {
+        "median": 2.841
+      },
+      "throughput_tok_s": 2729.28
+    }
+  },
+  "memory": {
+    "kv_bytes_per_token": 114688,
+    "kv_granularity_tokens": 16,
+    "gpu_memory_utilization": 0.92,
+    "num_gpu_blocks": 4096,
+    "kv_capacity_tokens": 65536,
+    "max_concurrency_x": 128.0,
+    "weights_bytes_checkpoint": 1503264768,
+    "kv_pool_gib": 7.0,
+    "torch_allocated_gib": 8.1432,
+    "torch_peak_allocated_gib": 8.1527,
+    "torch_reserved_gib": 8.2305,
+    "device_used_gib": 8.797,
+    "nvidia_smi_used_gib": 8.7979,
+    "device_total_gib": 39.4926
+  },
+  "startup": {
+    "engine_init_s": 16.14
+  },
+  "versions": {
+    "vllm": "0.33.0",
+    "torch": "2.14.0+cu130"
+  },
+  "notes": [
+    "TTFT is the time of a 1-token request; TPOT = (e2e - TTFT) / (gen_tokens - 1), medians"
+  ]
+}

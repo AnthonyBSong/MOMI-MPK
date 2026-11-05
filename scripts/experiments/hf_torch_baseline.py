@@ -7,7 +7,8 @@ Usage (normally via run_config.py):
 Modes, each adding one technique, so their differences isolate it:
   eager             plain PyTorch, one kernel launch per operation
   fusion            torch.compile, default Inductor mode: fused kernels, no CUDA graph
-  cudagraph         torch.compile(backend="cudagraphs"): CUDA graph replay of unfused kernels
+  cudagraph         torch.compile(backend="cudagraphs"): CUDA graph replay of unfused kernels (weights as
+                    static inputs: dynamo does not inline nn.Modules in this mode, see main())
   fusion_cudagraph  torch.compile(mode="reduce-overhead"): fused kernels replayed as CUDA graphs
 All modes use the same model code, the same static cache of --max-cache-len tokens, and logits for the
 last position only. Batch size 1 only: batching is compared between MPK, vLLM and SGLang.
@@ -30,16 +31,54 @@ COMPILE = {
 }
 
 
+LAUNCH_CALLS = ("cudaLaunchKernel", "cudaLaunchKernelExC", "cuLaunchKernel", "cuLaunchKernelEx")
+
+
+def profile_decode(call, prompt, prompt_pos, dec_pos, cache, steps, sync, tpot_ms):
+    """Profiles `steps` decode steps after a fresh prefill. Per generated token: GPU operations (kernels, copies,
+    memsets), host kernel-launch calls, CUDA graph launches, GPU time, and GPU time as a share of the measured
+    time per output token (gpu_busy_pct; the rest is the GPU waiting for the host)."""
+    from torch.autograd import DeviceType
+    from torch.profiler import ProfilerActivity, profile
+
+    cache.reset()
+    tok = call(prompt, prompt_pos)
+    sync()
+    with profile(activities=[ProfilerActivity.CPU, ProfilerActivity.CUDA]) as prof:
+        for i in range(1, steps + 1):
+            tok = call(tok, dec_pos[i - 1:i])
+        sync()
+    ops = gpu_us = launches = graphs = 0
+    for a in prof.key_averages():
+        if a.device_type == DeviceType.CUDA:
+            ops += a.count
+            gpu_us += a.self_device_time_total
+        elif a.key == "cudaGraphLaunch":
+            graphs += a.count
+        elif a.key in LAUNCH_CALLS:
+            launches += a.count
+    gpu_ms = gpu_us / 1e3 / steps
+    return {"decode_steps": steps, "gpu_ops_per_token": round(ops / steps, 1),
+            "kernel_launch_calls_per_token": round(launches / steps, 1),
+            "graph_launches_per_token": round(graphs / steps, 2), "gpu_ms_per_token": round(gpu_ms, 3),
+            "tpot_ms": tpot_ms, "gpu_busy_pct": round(100 * gpu_ms / tpot_ms, 1)}
+
+
 def main():
     ap = argparse.ArgumentParser()
     bc.add_argparse_protocol(ap)
     ap.add_argument("--mode", choices=list(COMPILE), required=True)
     ap.add_argument("--max-cache-len", type=int, default=512)
     ap.add_argument("--device", default="cuda")
+    ap.add_argument("--profile-steps", type=int, default=0,
+                    help="after the timed repeats, profile this many decode steps (GPU work and launches per token)")
     args = ap.parse_args()
     if args.batch_sizes != [1]:
         ap.error("the PyTorch ladder measures batch size 1 only")
     cuda = args.device == "cuda"
+    # Inference only: with gradients on, the static KV cache (written in place by tensors that require grad)
+    # would keep every step's autograd history alive and fill the GPU within a few hundred tokens.
+    torch.set_grad_enabled(False)
     from transformers import AutoModelForCausalLM, StaticCache
     import transformers
 
@@ -64,6 +103,10 @@ def main():
     m["memory"]["weights_gib"] = bc.gib(sum(p.numel() * p.element_size() for p in model.parameters()))
 
     cache = StaticCache(config=model.config, max_cache_len=args.max_cache_len)
+    # Allocate the cache now, outside torch.compile: created lazily inside the first compiled call, it would be a
+    # CUDA graph output that the next replay overwrites (transformers 4.57 notes reduce-overhead fails that way).
+    cache.early_initialization(batch_size=1, num_heads=model.config.num_key_value_heads,
+                               head_dim=model.config.head_dim, dtype=torch.bfloat16, device=args.device)
     kv_per_tok = bc.kv_bytes_per_token(args.model)
     m["memory"].update(kv_bytes_per_token=kv_per_tok, kv_capacity_tokens=args.max_cache_len,
                        kv_granularity_tokens=args.max_cache_len,  # one contiguous block per request
@@ -74,6 +117,14 @@ def main():
                     use_cache=True, logits_to_keep=1)
         return out.logits[:, -1, :].argmax(dim=-1, keepdim=True)
 
+    if args.mode == "cudagraph":
+        # The cudagraphs backend treats only the inputs that AOT autograd lifts as static. With dynamo inlining
+        # nn.Modules (the default), the weights are ordinary graph inputs, so every replay would copy all of them
+        # into the graph's buffers: twice the weight memory and a weight copy per token (measured 2026-11-04).
+        # Not inlining makes them lifted, static inputs, as in mode fusion_cudagraph.
+        torch._dynamo.config.inline_inbuilt_nn_modules = False
+        m["notes"].append("cudagraph: torch._dynamo.config.inline_inbuilt_nn_modules = False, so the weights are "
+                          "static graph inputs rather than copied in on every replay")
     step = forward if COMPILE[args.mode] is None else torch.compile(forward, **COMPILE[args.mode])
     graphs = args.mode in ("cudagraph", "fusion_cudagraph")
     prompt = torch.tensor([ids], device=args.device)
@@ -100,12 +151,16 @@ def main():
     if cuda:
         torch.cuda.synchronize()
         reserved0 = torch.cuda.memory_reserved()
+        torch.cuda.reset_peak_memory_stats()
     t = time.time()
     generate(min(args.gen_tokens, 3))       # warm-up: compiles / captures both shapes
     generate(args.gen_tokens)
     m["startup"]["compile_and_warmup_s"] = round(time.time() - t, 2)
     if cuda:
         m["memory"]["warmup_reserved_growth_gib"] = bc.gib(torch.cuda.memory_reserved() - reserved0)
+        # Peak reserve while compiling and capturing; the growth above can be negative when the allocator
+        # releases cached blocks during compilation.
+        m["memory"]["warmup_peak_reserved_growth_gib"] = bc.gib(torch.cuda.max_memory_reserved() - reserved0)
         torch.cuda.reset_peak_memory_stats()
 
     ttft, e2e, tokens = [], [], None
@@ -126,6 +181,9 @@ def main():
         if graphs:
             m["notes"].append("CUDA graph private pools are inside torch_reserved; warmup_reserved_growth_gib "
                               "is the reserve added while compiling and capturing")
+    if args.profile_steps and cuda:
+        m["profile"] = profile_decode(call, prompt, prompt_pos, dec_pos, cache, args.profile_steps, sync,
+                                      m["latency"]["1"]["tpot_ms"]["median"])
     bc.write_json(args.metrics, m)
     bc.write_json(args.output, {"prompt_token_ids": ids, "token_ids": tokens})
     print("METRICS", m["latency"]["1"]["tpot_ms"]["median"], "ms/token")

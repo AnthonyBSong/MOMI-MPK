@@ -1,0 +1,75 @@
+{
+  "system": "pytorch",
+  "mode": "fusion",
+  "model": "Qwen/Qwen3-8B",
+  "protocol": {
+    "prompt_tokens": 39,
+    "gen_tokens": 128,
+    "repeats": 3,
+    "batch_sizes": [
+      1
+    ],
+    "greedy": true,
+    "ignore_eos": true
+  },
+  "latency": {
+    "1": {
+      "ttft_ms": {
+        "values": [
+          17.849,
+          18.318,
+          17.813
+        ],
+        "median": 17.849,
+        "min": 17.813,
+        "max": 18.318
+      },
+      "e2e_ms": {
+        "values": [
+          1956.332,
+          1956.882,
+          1956.35
+        ],
+        "median": 1956.35,
+        "min": 1956.332,
+        "max": 1956.882
+      },
+      "tpot_ms": {
+        "values": [
+          15.264,
+          15.264,
+          15.264
+        ],
+        "median": 15.264,
+        "min": 15.264,
+        "max": 15.264
+      },
+      "throughput_tok_s": 65.43
+    }
+  },
+  "memory": {
+    "after_load_allocated_gib": 15.2584,
+    "weights_gib": 15.2564,
+    "kv_bytes_per_token": 147456,
+    "kv_capacity_tokens": 512,
+    "kv_granularity_tokens": 512,
+    "kv_pool_gib": 0.0703,
+    "warmup_reserved_growth_gib": 0.1562,
+    "torch_allocated_gib": 15.3367,
+    "torch_peak_allocated_gib": 15.3485,
+    "torch_reserved_gib": 15.4863,
+    "activation_peak_gib": 0.0119,
+    "device_used_gib": 15.9942,
+    "nvidia_smi_used_gib": 15.9951,
+    "device_total_gib": 39.4926
+  },
+  "startup": {
+    "load_s": 8.37,
+    "compile_and_warmup_s": 68.82
+  },
+  "versions": {
+    "torch": "2.8.0+cu128",
+    "transformers": "4.57.1"
+  },
+  "notes": []
+}

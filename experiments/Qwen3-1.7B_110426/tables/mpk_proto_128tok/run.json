@@ -1,0 +1,20 @@
+{
+  "config": "configs/system/baseline_mpk_protocol.json",
+  "run": "mpk_proto_128tok",
+  "model": "Qwen/Qwen3-1.7B",
+  "system": "mpk_demo",
+  "command": "/pscratch/sd/b/bobby/limo/envs/mpk/bin/python /global/cfs/cdirs/m4999/team16/Limo/scripts/experiments/run_measured.py --script /global/cfs/cdirs/m4999/team16/Limo/scripts/experiments/qwen3_driver.py --metrics /global/cfs/cdirs/m4999/team16/Limo/experiments/Qwen3-1.7B_110426/tables/mpk_proto_128tok/metrics.json --label 'Qwen3-1.7B mpk_proto_128tok' -- --model Qwen/Qwen3-1.7B --use-mirage --ignore-eos --max-num-batched-tokens 8 --max-seq-length 167 --max-num-batched-requests 1 --save-tokens /global/cfs/cdirs/m4999/team16/Limo/experiments/Qwen3-1.7B_110426/tables/mpk_proto_128tok/output.json",
+  "env_overrides": {},
+  "exit_code": 0,
+  "wall_time_s": 69.8,
+  "date": "2026-11-04T14:55:55",
+  "host": "nid001744",
+  "slurm_job_id": "60824600",
+  "gpu": "NVIDIA A100-SXM4-40GB",
+  "mirage_commit": "4d09bbadc465b50e9bc014095305c76d804da421",
+  "limo_commit": "b2e029a92906c0f713cbba0cbdceae75e6d377ab",
+  "raw_outputs": {
+    "tgraphs": "experiments/Qwen3-1.7B_110426/tgraphs/mpk_proto_128tok",
+    "traces": "experiments/Qwen3-1.7B_110426/traces/mpk_proto_128tok"
+  }
+}

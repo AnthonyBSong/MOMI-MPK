@@ -14,27 +14,27 @@
     "replay_span_s": 59.0,
     "max_running": 8,
     "completed": 332,
-    "makespan_s": 69.599,
-    "output_tokens_per_s": 20.93,
+    "makespan_s": 67.766,
+    "output_tokens_per_s": 21.5,
     "ttft_ms": {
-      "p50": 4598.624,
-      "p95": 9482.496
+      "p50": 3810.622,
+      "p95": 7799.244
     },
     "tpot_ms": {
-      "p50": 5.024,
-      "p95": 5.024
+      "p50": 4.822,
+      "p95": 4.822
     },
     "live_kv_tokens": {
-      "mean": 175.5,
-      "peak": 531
+      "mean": 172.4,
+      "peak": 556
     },
     "allocated_kv_tokens": {
-      "mean": 4544.4,
+      "mean": 4507.6,
       "peak": 12288
     },
     "kv_pool_tokens": 65536,
     "peak_pool_use_pct": 18.75,
-    "mean_unused_in_allocated_pct": 96.14
+    "mean_unused_in_allocated_pct": 96.17
   },
   "memory": {
     "kv_bytes_per_token": 114688,
@@ -49,7 +49,7 @@
     "kv_pool_tokens": 65536,
     "max_running": 8,
     "step_tokens": 8,
-    "step_ms_base": 3.88,
+    "step_ms_base": 3.678,
     "step_ms_per_token": 0.143,
     "sim_steps": 10809
   },

@@ -1,0 +1,20 @@
+{
+  "config": "configs/system/baseline_pytorch.json",
+  "run": "pt_fusion_first",
+  "model": "Qwen/Qwen3-0.6B",
+  "system": "pytorch",
+  "command": "/pscratch/sd/b/bobby/limo/envs/mpk/bin/python /global/cfs/cdirs/m4999/team16/Limo/scripts/experiments/hf_torch_baseline.py --model Qwen/Qwen3-0.6B --gen-tokens 128 --repeats 3 --batch-sizes 1 --max-cache-len 512 --mode fusion --metrics /global/cfs/cdirs/m4999/team16/Limo/experiments/Qwen3-0.6B_110426/tables/pt_fusion/metrics.json --output /global/cfs/cdirs/m4999/team16/Limo/experiments/Qwen3-0.6B_110426/tables/pt_fusion/output.json",
+  "env_overrides": {},
+  "exit_code": 0,
+  "wall_time_s": 99.5,
+  "date": "2026-11-04T15:18:03",
+  "host": "nid001141",
+  "slurm_job_id": "60825393",
+  "gpu": "NVIDIA A100-SXM4-40GB",
+  "mirage_commit": "4d09bbadc465b50e9bc014095305c76d804da421",
+  "limo_commit": "b2e029a92906c0f713cbba0cbdceae75e6d377ab",
+  "raw_outputs": {
+    "tgraphs": "experiments/Qwen3-0.6B_110426/tgraphs/pt_fusion",
+    "traces": "experiments/Qwen3-0.6B_110426/traces/pt_fusion"
+  }
+}

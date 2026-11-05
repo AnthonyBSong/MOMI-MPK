@@ -1,4 +1,9 @@
 run,system,sample,max_running,requests,dropped,completed,makespan_s,output_tokens_per_s,ttft_p50_ms,ttft_p95_ms,tpot_p50_ms,tpot_p95_ms,live_kv_mean,live_kv_peak,allocated_kv_mean,allocated_kv_peak,kv_granularity_tokens,kv_pool_tokens,kv_bytes_per_token,peak_pool_use_pct,unused_in_allocated_pct,simulated
-sim_mpk_kvlog,simulate_mpk,kvlog_8.csv,8,8,0,8,3.079,1103.45,401.92,989.728,4.941,5.024,1604.0,3097,23434.5,32768,4096,65536,114688,50.0,93.16,True
-sim_mpk_peak60,simulate_mpk,window_peak_10min.csv,8,332,37,332,69.599,20.93,4598.624,9482.496,5.024,5.024,175.5,531,4544.4,12288,4096,65536,114688,18.75,96.14,True
-sim_mpk_typical,simulate_mpk,window_typical_10min.csv,8,25,20,25,60.348,33.24,165.363,270.438,4.023,4.542,251.8,861,4690.2,12288,4096,65536,114688,18.75,94.63,True
+replay_sglang_peak60,sglang,window_peak_10min.csv,engine default,332,37,332,59.061,24.67,46.952,57.428,4.532,14.094,1109.5,2326,1109.5,2326,1,269609,114688,0.863,0.0,False
+replay_sglang_typical,sglang,window_typical_10min.csv,engine default,25,20,25,60.313,33.26,12.8,27.6,3.99,4.549,278.2,705,278.2,705,1,269609,114688,0.261,0.0,False
+replay_vllm_peak60,vllm,window_peak_10min.csv,256,332,37,332,59.058,24.67,45.489,57.489,4.163,8.874,819.7,2330,844.1,2400,16,299696,114688,0.801,2.89,False
+replay_vllm_typical,vllm,window_typical_10min.csv,256,25,20,25,60.361,33.23,14.572,20.64,4.072,4.2,279.0,701,287.4,720,16,299024,114688,0.241,2.94,False
+sim_mpk_kvlog,simulate_mpk,kvlog_8.csv,8,8,0,8,2.95,1152.04,385.76,949.934,4.739,4.822,1595.0,3090,23657.9,32768,4096,65536,114688,50.0,93.26,True
+sim_mpk_kvlog_r1,simulate_mpk,kvlog_1.csv,1,1,0,1,1.165,229.1,149.053,149.053,3.821,3.821,354.3,507,4096.0,4096,4096,65536,114688,6.25,91.35,True
+sim_mpk_peak60,simulate_mpk,window_peak_10min.csv,8,332,37,332,67.766,21.5,3810.622,7799.244,4.822,4.822,172.4,556,4507.6,12288,4096,65536,114688,18.75,96.17,True
+sim_mpk_typical,simulate_mpk,window_typical_10min.csv,8,25,20,25,60.271,33.28,158.697,259.53,3.821,4.309,252.5,807,4671.7,12288,4096,65536,114688,18.75,94.6,True

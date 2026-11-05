@@ -1,0 +1,20 @@
+{
+  "config": "configs/system/baseline_pytorch.json",
+  "run": "pt_cudagraph",
+  "model": "Qwen/Qwen3-8B",
+  "system": "pytorch",
+  "command": "/pscratch/sd/b/bobby/limo/envs/mpk/bin/python /global/cfs/cdirs/m4999/team16/Limo/scripts/experiments/hf_torch_baseline.py --model Qwen/Qwen3-8B --gen-tokens 128 --repeats 3 --batch-sizes 1 --max-cache-len 512 --mode cudagraph --metrics /global/cfs/cdirs/m4999/team16/Limo/experiments/Qwen3-8B_110426/tables/pt_cudagraph/metrics.json --output /global/cfs/cdirs/m4999/team16/Limo/experiments/Qwen3-8B_110426/tables/pt_cudagraph/output.json",
+  "env_overrides": {},
+  "exit_code": 0,
+  "wall_time_s": 71.1,
+  "date": "2026-11-04T15:46:00",
+  "host": "nid001021",
+  "slurm_job_id": "60826754",
+  "gpu": "NVIDIA A100-SXM4-40GB",
+  "mirage_commit": "4d09bbadc465b50e9bc014095305c76d804da421",
+  "limo_commit": "b2e029a92906c0f713cbba0cbdceae75e6d377ab",
+  "raw_outputs": {
+    "tgraphs": "experiments/Qwen3-8B_110426/tgraphs/pt_cudagraph",
+    "traces": "experiments/Qwen3-8B_110426/traces/pt_cudagraph"
+  }
+}

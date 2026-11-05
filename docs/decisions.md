@@ -85,3 +85,46 @@ Why: measured on the same English text, Qwen3 needs 1.00 to 1.05 times as many t
 (Chinese: about 0.63, reported as a sensitivity case because the trace's language mix is unknown). File 1 has
 the longest requests of the three files, so it is the more demanding sample for the KV cache. Dropping keeps
 every replayed request's real length; 512 is the maximum length our MPK runs use.
+
+## 2026-11-04: Compile and kernel caches live on `$SCRATCH`; weights are compared as parameter bytes (Bobby Zhang)
+Decision: `scripts/setup/env.sh` points every compile and kernel cache (`XDG_CACHE_HOME`, FlashInfer's
+workspace, vLLM's, Triton's, TorchInductor's, SGLang's JIT kernel and tvm-ffi caches) at `$SCRATCH/limo/`;
+`scripts/experiments/baseline_common.py` sets the SGLang and tvm-ffi ones too, because they ignore
+`XDG_CACHE_HOME`. Comparison tables report weights
+as parameter bytes with a tied input embedding and output head counted once, taken from the PyTorch or MPK run
+of the same model, not as checkpoint bytes.
+Why: on Perlmutter compute nodes, file locks fail with error 524 on home and on CFS and work on `$SCRATCH`
+(tested 2026-11-04); FlashInfer, which vLLM and SGLang use, and SGLang's JIT kernel loader take a lock when they
+build a kernel, so with caches in home every vLLM and SGLang run failed. The checkpoints of tied models (Qwen3-0.6B and 1.7B) store the head a second
+time: Qwen3-0.6B's checkpoint holds 1.40 GiB for 1.11 GiB of parameters, which would overstate the weights and
+the bandwidth estimate of vLLM and SGLang by about a quarter.
+
+## 2026-11-04: Batched MPK crashes on the A100; MPK is compared at batch 1 and checked against its KV log with one request (Bobby Zhang)
+Decision: MPK enters the baseline comparison at batch 1 only; the batch-8 rows of vLLM and SGLang have no MPK
+counterpart. The KV policy simulator takes its extra cost per token in a step from week 1's profiled 8-token
+prefill step, and is checked against MPK's KV page log on one request (`mpk_kvlog_r1`). The crash goes to the team
+as an MPK problem to report upstream.
+Why: every MPK run with more than one request ends in "CUDA error: an illegal memory access" on the A100-40GB at
+upstream commit 4d09bba, in our driver, in the upstream `demo/qwen3/demo.py`, and in MPK's own batch test
+`tests/ci-tests/run_batch_perf.py`, with 2, 8 and 16 requests, 8 or 16 tokens per step, and 1-token or 39-token
+prompts, on Qwen3-0.6B (2026-11-04). Batch 1 works in all three (the batch test: 2.265 ms per token). An upstream
+GitHub issue from December 2025 ("Question about attention on A100") ran 16 requests on an A100 with the code of
+that time, so this is likely a regression since.
+The one-request check matches: the real log has 298 steps and one page, freed at step 298; the simulator
+finishes the request at step 297 with one page, and MPK frees pages one step after a request finishes.
+
+## 2026-11-04: The PyTorch "CUDA graph only" step keeps the weights as static graph inputs (Bobby Zhang)
+Decision: mode `cudagraph` of `scripts/experiments/hf_torch_baseline.py` sets
+`torch._dynamo.config.inline_inbuilt_nn_modules = False`. The first runs, which copied the weights, are kept as
+`pt_cudagraph_weights_copied` (Qwen3-1.7B and 8B).
+Why: torch 2.8's `cudagraphs` backend treats as static only the inputs that AOT autograd lifts. With dynamo
+inlining `nn.Module`s (the default) the weights are ordinary graph inputs, so every replay copies all of them
+into the graph's buffers. On Qwen3-8B that measured 44.0 ms per token (eager: 39.6) with 30.8 GiB reserved; with
+static weights, 19.1 ms and 15.4 GiB. Mode `fusion_cudagraph` (Inductor) already treats the weights as static.
+
+## 2026-11-04: PyTorch modes without CUDA graphs are reported with every run made (Bobby Zhang)
+Decision: eager and fusion keep every run made (the first ones as `pt_<mode>_first`), and every PyTorch mode is
+also profiled (`configs/system/baseline_pytorch_profile.json`: GPU operations, launches and GPU time per token).
+Why: without CUDA graphs a decode step is bound by host launch time, which varies between shared nodes:
+Qwen3-0.6B fusion measured 8.5 ms per token on one node and 12.9 ms on another, eager 31.7 ms and 27.7 ms, while
+the graph modes repeat to within 0.01 ms. The profile separates GPU work from waiting for the host.

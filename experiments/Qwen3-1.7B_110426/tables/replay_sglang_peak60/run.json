@@ -1,0 +1,20 @@
+{
+  "config": "configs/workloads/burstgpt_qwen.json",
+  "run": "replay_sglang_peak60",
+  "model": "Qwen/Qwen3-1.7B",
+  "system": "replay_sglang",
+  "command": "/pscratch/sd/b/bobby/limo/envs/sglang/bin/python /global/cfs/cdirs/m4999/team16/Limo/scripts/experiments/replay_burstgpt.py --backend sglang --model Qwen/Qwen3-1.7B --sample data/burstgpt/qwen/window_peak_10min.csv --duration-s 60 --metrics /global/cfs/cdirs/m4999/team16/Limo/experiments/Qwen3-1.7B_110426/tables/replay_sglang_peak60/metrics.json --requests-out /global/cfs/cdirs/m4999/team16/Limo/experiments/Qwen3-1.7B_110426/tables/replay_sglang_peak60/requests.csv --timeline-out /global/cfs/cdirs/m4999/team16/Limo/experiments/Qwen3-1.7B_110426/tables/replay_sglang_peak60/kv_timeline.csv",
+  "env_overrides": {},
+  "exit_code": 0,
+  "wall_time_s": 108.2,
+  "date": "2026-11-04T15:45:45",
+  "host": "nid001489",
+  "slurm_job_id": "60825195",
+  "gpu": "NVIDIA A100-SXM4-40GB",
+  "mirage_commit": "4d09bbadc465b50e9bc014095305c76d804da421",
+  "limo_commit": "b2e029a92906c0f713cbba0cbdceae75e6d377ab",
+  "raw_outputs": {
+    "tgraphs": "experiments/Qwen3-1.7B_110426/tgraphs/replay_sglang_peak60",
+    "traces": "experiments/Qwen3-1.7B_110426/traces/replay_sglang_peak60"
+  }
+}

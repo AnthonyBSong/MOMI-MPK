@@ -1,0 +1,96 @@
+{
+  "system": "vllm",
+  "mode": "mpk_kv",
+  "model": "Qwen/Qwen3-8B",
+  "protocol": {
+    "prompt_tokens": 39,
+    "gen_tokens": 128,
+    "repeats": 3,
+    "batch_sizes": [
+      1,
+      8
+    ],
+    "greedy": true,
+    "ignore_eos": true
+  },
+  "latency": {
+    "1": {
+      "ttft_ms": {
+        "values": [
+          23.511,
+          23.026,
+          23.025
+        ],
+        "median": 23.026,
+        "min": 23.025,
+        "max": 23.511
+      },
+      "e2e_ms": {
+        "values": [
+          1661.132,
+          1661.684,
+          1661.405
+        ],
+        "median": 1661.405,
+        "min": 1661.132,
+        "max": 1661.684
+      },
+      "tpot_ms": {
+        "median": 12.901
+      },
+      "throughput_tok_s": 77.04
+    },
+    "8": {
+      "ttft_ms": {
+        "values": [
+          29.989,
+          29.468,
+          30.088
+        ],
+        "median": 29.989,
+        "min": 29.468,
+        "max": 30.088
+      },
+      "e2e_ms": {
+        "values": [
+          1700.585,
+          1701.592,
+          1700.172
+        ],
+        "median": 1700.585,
+        "min": 1700.172,
+        "max": 1701.592
+      },
+      "tpot_ms": {
+        "median": 13.154
+      },
+      "throughput_tok_s": 602.15
+    }
+  },
+  "memory": {
+    "kv_bytes_per_token": 147456,
+    "kv_granularity_tokens": 16,
+    "gpu_memory_utilization": 0.92,
+    "num_gpu_blocks": 4096,
+    "kv_capacity_tokens": 65536,
+    "max_concurrency_x": 128.0,
+    "weights_bytes_checkpoint": 16381470720,
+    "kv_pool_gib": 9.0,
+    "torch_allocated_gib": 24.2902,
+    "torch_peak_allocated_gib": 24.3193,
+    "torch_reserved_gib": 24.3516,
+    "device_used_gib": 24.922,
+    "nvidia_smi_used_gib": 24.9229,
+    "device_total_gib": 39.4926
+  },
+  "startup": {
+    "engine_init_s": 23.79
+  },
+  "versions": {
+    "vllm": "0.33.0",
+    "torch": "2.14.0+cu130"
+  },
+  "notes": [
+    "TTFT is the time of a 1-token request; TPOT = (e2e - TTFT) / (gen_tokens - 1), medians"
+  ]
+}

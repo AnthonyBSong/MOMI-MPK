@@ -1,0 +1,2 @@
+id,arrival_s,first_token_s,finish_s,prompt_tokens,response_tokens,generated_tokens,ttft_ms,tpot_ms,finish_step
+0,0.0,0.1491,1.1654,245,267,267,149.053,3.821,297

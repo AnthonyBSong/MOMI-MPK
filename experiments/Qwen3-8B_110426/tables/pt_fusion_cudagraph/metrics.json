@@ -1,0 +1,77 @@
+{
+  "system": "pytorch",
+  "mode": "fusion_cudagraph",
+  "model": "Qwen/Qwen3-8B",
+  "protocol": {
+    "prompt_tokens": 39,
+    "gen_tokens": 128,
+    "repeats": 3,
+    "batch_sizes": [
+      1
+    ],
+    "greedy": true,
+    "ignore_eos": true
+  },
+  "latency": {
+    "1": {
+      "ttft_ms": {
+        "values": [
+          17.214,
+          16.295,
+          16.257
+        ],
+        "median": 16.295,
+        "min": 16.257,
+        "max": 17.214
+      },
+      "e2e_ms": {
+        "values": [
+          1871.495,
+          1870.546,
+          1870.439
+        ],
+        "median": 1870.546,
+        "min": 1870.439,
+        "max": 1871.495
+      },
+      "tpot_ms": {
+        "values": [
+          14.601,
+          14.6,
+          14.6
+        ],
+        "median": 14.6,
+        "min": 14.6,
+        "max": 14.601
+      },
+      "throughput_tok_s": 68.43
+    }
+  },
+  "memory": {
+    "after_load_allocated_gib": 15.2584,
+    "weights_gib": 15.2564,
+    "kv_bytes_per_token": 147456,
+    "kv_capacity_tokens": 512,
+    "kv_granularity_tokens": 512,
+    "kv_pool_gib": 0.0703,
+    "warmup_reserved_growth_gib": 0.0273,
+    "torch_allocated_gib": 15.3287,
+    "torch_peak_allocated_gib": 15.3288,
+    "torch_reserved_gib": 15.3574,
+    "activation_peak_gib": 0.0001,
+    "device_used_gib": 15.8946,
+    "nvidia_smi_used_gib": 15.8955,
+    "device_total_gib": 39.4926
+  },
+  "startup": {
+    "load_s": 8.39,
+    "compile_and_warmup_s": 75.02
+  },
+  "versions": {
+    "torch": "2.8.0+cu128",
+    "transformers": "4.57.1"
+  },
+  "notes": [
+    "CUDA graph private pools are inside torch_reserved; warmup_reserved_growth_gib is the reserve added while compiling and capturing"
+  ]
+}

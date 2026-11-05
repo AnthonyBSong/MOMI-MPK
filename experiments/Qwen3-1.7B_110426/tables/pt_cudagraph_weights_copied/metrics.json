@@ -1,0 +1,78 @@
+{
+  "system": "pytorch",
+  "mode": "cudagraph_weights_copied",
+  "model": "Qwen/Qwen3-1.7B",
+  "protocol": {
+    "prompt_tokens": 39,
+    "gen_tokens": 128,
+    "repeats": 3,
+    "batch_sizes": [
+      1
+    ],
+    "greedy": true,
+    "ignore_eos": true
+  },
+  "latency": {
+    "1": {
+      "ttft_ms": {
+        "values": [
+          16.509,
+          16.354,
+          16.319
+        ],
+        "median": 16.354,
+        "min": 16.319,
+        "max": 16.509
+      },
+      "e2e_ms": {
+        "values": [
+          1830.255,
+          1830.227,
+          1829.798
+        ],
+        "median": 1830.227,
+        "min": 1829.798,
+        "max": 1830.255
+      },
+      "tpot_ms": {
+        "values": [
+          14.281,
+          14.282,
+          14.279
+        ],
+        "median": 14.281,
+        "min": 14.279,
+        "max": 14.282
+      },
+      "throughput_tok_s": 69.94
+    }
+  },
+  "memory": {
+    "after_load_allocated_gib": 3.2053,
+    "weights_gib": 3.2048,
+    "kv_bytes_per_token": 114688,
+    "kv_capacity_tokens": 512,
+    "kv_granularity_tokens": 512,
+    "kv_pool_gib": 0.0547,
+    "warmup_reserved_growth_gib": 2.7109,
+    "torch_allocated_gib": 3.26,
+    "torch_peak_allocated_gib": 3.2601,
+    "torch_reserved_gib": 6.5527,
+    "activation_peak_gib": 0.0001,
+    "device_used_gib": 7.1055,
+    "nvidia_smi_used_gib": 7.1064,
+    "device_total_gib": 39.4926
+  },
+  "startup": {
+    "load_s": 2.83,
+    "compile_and_warmup_s": 29.06
+  },
+  "versions": {
+    "torch": "2.8.0+cu128",
+    "transformers": "4.57.1"
+  },
+  "notes": [
+    "CUDA graph private pools are inside torch_reserved; warmup_reserved_growth_gib is the reserve added while compiling and capturing",
+    "kept from the first cudagraph run: dynamo inlined nn.Modules, so the cudagraphs backend copied every weight into the graph buffers on each replay"
+  ]
+}

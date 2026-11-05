@@ -17,7 +17,7 @@ It has no prompt text. Converting to Qwen:
     length, not the content, for a dense model.
 Outputs in <out_dir>: stats.json, random_1000.csv, window_typical_10min.csv, window_peak_10min.csv,
 hourly_profile.csv, kvlog_8.csv (8 requests that arrive together, each running to --kvlog-seq-length total
-tokens, for the MPK KV page log validation run).
+tokens, for the MPK KV page log validation run) and kvlog_1.csv (the first of them alone).
 """
 import argparse
 import collections
@@ -159,10 +159,12 @@ def main():
 
     # KV page log validation: the first 8 random requests whose prompt leaves room for 64 generated tokens.
     picks = [i for i in sorted(rng.sample(range(n), 200)) if req[i] <= args.kvlog_seq_length - 64][:8]
-    write_csv(os.path.join(args.out_dir, "kvlog_8.csv"),
-              [{"arrival_s": 0.0, "model": rows[i][1], "log_type": rows[i][2], "gpt_request_tokens": rows[i][3],
-                "gpt_response_tokens": rows[i][4], "qwen_prompt_tokens": req[i],
-                "qwen_response_tokens": args.kvlog_seq_length - req[i], "fits_512": True} for i in picks])
+    kv = [{"arrival_s": 0.0, "model": rows[i][1], "log_type": rows[i][2], "gpt_request_tokens": rows[i][3],
+           "gpt_response_tokens": rows[i][4], "qwen_prompt_tokens": req[i],
+           "qwen_response_tokens": args.kvlog_seq_length - req[i], "fits_512": True} for i in picks]
+    write_csv(os.path.join(args.out_dir, "kvlog_8.csv"), kv)
+    # The first of them alone: batched MPK crashes on the A100 at upstream 4d09bba, so the real-MPK check is one request.
+    write_csv(os.path.join(args.out_dir, "kvlog_1.csv"), kv[:1])
     stats["kvlog_8"] = {"prompt_tokens": [req[i] for i in picks], "total_tokens_each": args.kvlog_seq_length,
                         "note": "MPK cannot stop a request early, so each runs to the total length"}
     with open(os.path.join(args.out_dir, "stats.json"), "w") as f:

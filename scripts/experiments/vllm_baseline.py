@@ -10,11 +10,11 @@ Modes:
   eager    default settings without CUDA graphs (enforce_eager), to isolate what graphs do inside vLLM
 Prefix caching is off in every mode so the batch of identical prompts does not share KV.
 The engine runs in this process (VLLM_ENABLE_V1_MULTIPROCESSING=0) so torch's memory counters see it.
+vLLM's own memory report (weights loaded, peak activation, CUDA graph memory, KV pool) goes to stdout, which
+run_config.py saves as traces/<run>/run.log; scripts/analysis/compare_baselines.py reads it from there.
 """
 import argparse
-import logging
 import os
-import re
 import sys
 import time
 
@@ -23,26 +23,6 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import baseline_common as bc  # noqa: E402
 
 MPK_KV_TOKENS = 16 * 4096
-LOG_PATTERNS = {
-    "model_loading_gib": r"Model loading took ([\d.]+) GiB memory",
-    "available_kv_cache_gib": r"Available KV cache memory: ([\d.]+) GiB",
-    "kv_cache_size_tokens": r"KV cache size: ([\d,]+) tokens",
-    "max_concurrency_x": r"Maximum concurrency for [\d,]+ tokens per request: ([\d.]+)x",
-    "graph_capture_s": r"Graph capturing finished in ([\d.]+) secs",
-    "graph_capture_gib": r"Graph capturing finished in [\d.]+ secs, took ([\d.]+) GiB",
-    "peak_activation_gib": r"([\d.]+) GiB for peak activation",
-    "cudagraph_memory_gib": r"([\d.]+) GiB for CUDAGraph memory",
-    "init_engine_s": r"init engine \(profile, create kv cache, warmup model\) took ([\d.]+) s",
-}
-
-
-class Capture(logging.Handler):
-    def __init__(self):
-        super().__init__()
-        self.lines = []
-
-    def emit(self, record):
-        self.lines.append(record.getMessage())
 
 
 def main():
@@ -70,8 +50,6 @@ def main():
     from vllm import LLM, SamplingParams
     from vllm.inputs import TokensPrompt
 
-    cap = Capture()
-    logging.getLogger("vllm").addHandler(cap)
     m = bc.empty_metrics("vllm", args.mode, args.model, args)
     m["protocol"]["prompt_tokens"] = len(ids)
     m["versions"] = {"vllm": vllm.__version__, "torch": torch.__version__}
@@ -118,12 +96,6 @@ def main():
                        torch_reserved_gib=bc.gib(torch.cuda.memory_reserved()),
                        device_used_gib=bc.gib(total - free), nvidia_smi_used_gib=bc.gpu_used_gib(),
                        device_total_gib=bc.gib(total))
-    text = "\n".join(cap.lines)
-    for key, pat in LOG_PATTERNS.items():
-        hit = re.findall(pat, text)
-        if hit:
-            m["memory" if "gib" in key or "tokens" in key or key.endswith("_x") else "startup"][f"log_{key}"] = \
-                float(hit[-1].replace(",", ""))
     bc.write_json(args.metrics, m)
     bc.write_json(args.output, {"prompt_token_ids": ids, "token_ids": tokens})
     print("METRICS", {b: v["tpot_ms"]["median"] for b, v in m["latency"].items()}, "ms/token")

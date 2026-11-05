@@ -1,0 +1,8 @@
+check,code_path,model,requests,tokens_per_step,prompt_tokens,max_seq_length,ok,per_token_latency_ms,error
+ci_b1,tests/ci-tests/run_batch_perf.py,Qwen/Qwen3-0.6B,1,8,1,512,True,2.265,
+ci_b2,tests/ci-tests/run_batch_perf.py,Qwen/Qwen3-0.6B,2,8,1,512,False,,CUDA error: an illegal memory access was encountered
+ci_b8,tests/ci-tests/run_batch_perf.py,Qwen/Qwen3-0.6B,8,8,1,512,False,,CUDA error: an illegal memory access was encountered
+ci_r16_t8,tests/ci-tests/run_batch_perf.py,Qwen/Qwen3-0.6B,16,8,1,512,False,,CUDA error: an illegal memory access was encountered
+ci_r8_t16,tests/ci-tests/run_batch_perf.py,Qwen/Qwen3-0.6B,8,16,1,512,False,,CUDA error: an illegal memory access was encountered
+demo_b2,demo/qwen3/demo.py,Qwen/Qwen3-0.6B,2,8,39,512,False,,CUDA error: an illegal memory access was encountered
+demo_b8,demo/qwen3/demo.py,Qwen/Qwen3-0.6B,8,8,39,512,False,,CUDA error: an illegal memory access was encountered

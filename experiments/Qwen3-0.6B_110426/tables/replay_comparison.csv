@@ -1,4 +1,4 @@
 run,system,sample,max_running,requests,dropped,completed,makespan_s,output_tokens_per_s,ttft_p50_ms,ttft_p95_ms,tpot_p50_ms,tpot_p95_ms,live_kv_mean,live_kv_peak,allocated_kv_mean,allocated_kv_peak,kv_granularity_tokens,kv_pool_tokens,kv_bytes_per_token,peak_pool_use_pct,unused_in_allocated_pct,simulated
-sim_mpk_kvlog,simulate_mpk,kvlog_8.csv,8,8,0,8,2.028,1675.67,270.56,666.254,3.302,3.382,1619.3,3048,23961.6,32768,4096,65536,114688,50.0,93.24,True
-sim_mpk_peak60,simulate_mpk,window_peak_10min.csv,8,332,37,332,59.903,24.32,412.604,1056.256,3.382,3.382,169.4,517,4354.5,8192,4096,65536,114688,12.5,96.11,True
-sim_mpk_typical,simulate_mpk,window_typical_10min.csv,8,25,20,25,59.735,33.58,111.189,181.794,2.409,2.744,253.3,754,4582.0,8192,4096,65536,114688,12.5,94.47,True
+sim_mpk_kvlog,simulate_mpk,kvlog_8.csv,8,8,0,8,1.871,1816.19,251.04,618.186,3.058,3.138,1616.7,3076,23801.1,32768,4096,65536,114688,50.0,93.21,True
+sim_mpk_peak60,simulate_mpk,window_peak_10min.csv,8,332,37,332,59.838,24.35,381.742,929.036,3.138,3.138,171.4,505,4438.4,8192,4096,65536,114688,12.5,96.14,True
+sim_mpk_typical,simulate_mpk,window_typical_10min.csv,8,25,20,25,59.643,33.63,103.137,168.618,2.165,2.5,252.3,756,4603.1,8192,4096,65536,114688,12.5,94.52,True

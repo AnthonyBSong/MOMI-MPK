@@ -1,0 +1,87 @@
+{
+  "system": "pytorch",
+  "mode": "fusion_cudagraph",
+  "model": "Qwen/Qwen3-0.6B",
+  "protocol": {
+    "prompt_tokens": 39,
+    "gen_tokens": 128,
+    "repeats": 3,
+    "batch_sizes": [
+      1
+    ],
+    "greedy": true,
+    "ignore_eos": true
+  },
+  "latency": {
+    "1": {
+      "ttft_ms": {
+        "values": [
+          4.519,
+          4.316,
+          4.231
+        ],
+        "median": 4.316,
+        "min": 4.231,
+        "max": 4.519
+      },
+      "e2e_ms": {
+        "values": [
+          392.36,
+          392.136,
+          392.023
+        ],
+        "median": 392.136,
+        "min": 392.023,
+        "max": 392.36
+      },
+      "tpot_ms": {
+        "values": [
+          3.054,
+          3.054,
+          3.053
+        ],
+        "median": 3.054,
+        "min": 3.053,
+        "max": 3.054
+      },
+      "throughput_tok_s": 326.42
+    }
+  },
+  "memory": {
+    "after_load_allocated_gib": 1.1107,
+    "weights_gib": 1.1102,
+    "kv_bytes_per_token": 114688,
+    "kv_capacity_tokens": 512,
+    "kv_granularity_tokens": 512,
+    "kv_pool_gib": 0.0547,
+    "warmup_reserved_growth_gib": 0.0234,
+    "warmup_peak_reserved_growth_gib": 0.0234,
+    "torch_allocated_gib": 1.1654,
+    "torch_peak_allocated_gib": 1.1655,
+    "torch_reserved_gib": 1.4844,
+    "activation_peak_gib": 0.0001,
+    "device_used_gib": 2.0176,
+    "nvidia_smi_used_gib": 2.0186,
+    "device_total_gib": 39.4926
+  },
+  "startup": {
+    "load_s": 1.37,
+    "compile_and_warmup_s": 12.42
+  },
+  "versions": {
+    "torch": "2.8.0+cu128",
+    "transformers": "4.57.1"
+  },
+  "notes": [
+    "CUDA graph private pools are inside torch_reserved; warmup_reserved_growth_gib is the reserve added while compiling and capturing"
+  ],
+  "profile": {
+    "decode_steps": 16,
+    "gpu_ops_per_token": 483.5,
+    "kernel_launch_calls_per_token": 1.0,
+    "graph_launches_per_token": 1.0,
+    "gpu_ms_per_token": 3.122,
+    "tpot_ms": 3.054,
+    "gpu_busy_pct": 102.2
+  }
+}

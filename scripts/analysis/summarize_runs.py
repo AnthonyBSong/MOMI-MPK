@@ -42,7 +42,9 @@ def main():
         cmd = rj["command"]
         row = {
             "run": run, "exit": rj["exit_code"], "gpu": rj.get("gpu"),
-            "mode": "mpk" if "--use-mirage" in cmd else "torch",
+            # mpk_demo runs: MPK or the demo's PyTorch path ("torch", week 1); other systems: system and mode.
+            "mode": "mpk" if "--use-mirage" in cmd else "torch" if rj.get("system", "mpk_demo") == "mpk_demo"
+            else " ".join(x for x in (rj["system"], m.get("mode") or "") if x),
             "tokens_per_step": flag(cmd, "--max-num-batched-tokens"), "max_seq_len": flag(cmd, "--max-seq-length"),
             "split_kv": "--split-kv-cache" in cmd, "profiling": "--profiling" in cmd,
         }

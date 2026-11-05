@@ -13,6 +13,14 @@ import os
 import statistics
 import subprocess
 
+# On Perlmutter compute nodes file locks fail (error 524) on home and CFS. SGLang's JIT kernels and tvm-ffi
+# cache under ~/.cache whatever XDG_CACHE_HOME says, so they are moved under it here (scripts/setup/env.sh
+# sets XDG_CACHE_HOME on $SCRATCH and exports the same variables).
+if os.environ.get("XDG_CACHE_HOME"):
+    for _var, _sub in (("SGLANG_JIT_CACHE_DIR", "sglang/jit"), ("SGLANG_CACHE_DIR", "sglang"),
+                       ("TVM_FFI_CACHE_DIR", "tvm-ffi")):
+        os.environ.setdefault(_var, os.path.join(os.environ["XDG_CACHE_HOME"], _sub))
+
 PROMPT = "Give me a short introduction to large language model."
 SYSTEM = "You are Qwen, created by Alibaba Cloud. You are a helpful assistant."
 

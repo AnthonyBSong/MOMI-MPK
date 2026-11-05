@@ -1,0 +1,10 @@
+{
+  "token_ids": [
+    151667
+  ],
+  "text": "system\nYou are Qwen, created by Alibaba Cloud. You are a helpful assistant.\nuser\nGive me a short introduction to large language model.\nassistant\n<think>",
+  "latency_ms_per_token": 0.6052464008331299,
+  "prompt_length": 39,
+  "generate_length": 1,
+  "mode": "mpk"
+}

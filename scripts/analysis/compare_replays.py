@@ -7,9 +7,10 @@ burstgpt_qwen.json) and writes <out_dir>/replay_comparison.csv, one row per run:
 max_running (concurrent requests allowed), requests, dropped, completed, makespan_s, output_tokens_per_s, ttft p50/p95, tpot p50/p95, live and allocated
 KV tokens (mean and peak while any request holds KV), KV granularity and pool, peak_pool_use_pct, and
 unused_in_allocated_pct (share of allocated KV slots holding no token, averaged over time).
-If tables/mpk_kvlog/kv_events.csv (real MPK) and tables/sim_mpk_kvlog/ (the simulator on the same requests)
-both exist, also writes <out_dir>/kvlog_validation.json: steps, pages allocated per request, the step at which
-each request's pages are freed, and the peak number of pages held at once, real versus simulated.
+For every tables/mpk_kvlog*/kv_events.csv (real MPK) with a tables/sim_<run>/ twin (the simulator on the same
+requests), also writes <out_dir>/kvlog_validation<suffix>.json (mpk_kvlog_r1 -> kvlog_validation_r1.json):
+steps, pages allocated per request, the step at which each request's pages are freed, and the peak number of
+pages held at once, real versus simulated.
 """
 import argparse
 import collections
@@ -83,9 +84,13 @@ def main():
         for r in rows:
             print("| " + " | ".join("" if r[c] is None else str(r[c]) for c in cols) + " |")
 
-    log = os.path.join(t, "mpk_kvlog", "kv_events.csv")
-    sim = os.path.join(t, "sim_mpk_kvlog")
-    if os.path.exists(log) and os.path.exists(os.path.join(sim, "requests.csv")):
+    # Each real MPK run with its KV page log (mpk_kvlog, mpk_kvlog_r1, ...) against its simulated twin (sim_<run>).
+    for run in sorted(os.listdir(t)) if os.path.isdir(t) else []:
+        log = os.path.join(t, run, "kv_events.csv")
+        sim = os.path.join(t, "sim_" + run)
+        if not run.startswith("mpk_kvlog") or not os.path.exists(log) or \
+                not os.path.exists(os.path.join(sim, "requests.csv")):
+            continue
         real = kv_log_facts(log)
         sm = load(os.path.join(sim, "metrics.json"))
         sreq = list(csv.DictReader(open(os.path.join(sim, "requests.csv"))))
@@ -98,10 +103,9 @@ def main():
         report = {"real_mpk": real, "simulated": simulated,
                   "note": "MPK frees a request's pages when it prepares the step after the request finished, so a "
                           "real free step one higher than the simulated finish step is a match"}
-        with open(os.path.join(args.out_dir, "kvlog_validation.json"), "w") as f:
+        with open(os.path.join(args.out_dir, "kvlog_validation" + run[len("mpk_kvlog"):] + ".json"), "w") as f:
             json.dump(report, f, indent=2)
-        print(json.dumps(report, indent=2))
-
+        print(run, json.dumps(report, indent=2))
 
 if __name__ == "__main__":
     main()

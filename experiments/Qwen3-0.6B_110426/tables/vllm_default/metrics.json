@@ -1,0 +1,96 @@
+{
+  "system": "vllm",
+  "mode": "default",
+  "model": "Qwen/Qwen3-0.6B",
+  "protocol": {
+    "prompt_tokens": 39,
+    "gen_tokens": 128,
+    "repeats": 3,
+    "batch_sizes": [
+      1,
+      8
+    ],
+    "greedy": true,
+    "ignore_eos": true
+  },
+  "latency": {
+    "1": {
+      "ttft_ms": {
+        "values": [
+          14.088,
+          12.979,
+          13.112
+        ],
+        "median": 13.112,
+        "min": 12.979,
+        "max": 14.088
+      },
+      "e2e_ms": {
+        "values": [
+          298.006,
+          298.187,
+          297.956
+        ],
+        "median": 298.006,
+        "min": 297.956,
+        "max": 298.187
+      },
+      "tpot_ms": {
+        "median": 2.243
+      },
+      "throughput_tok_s": 429.52
+    },
+    "8": {
+      "ttft_ms": {
+        "values": [
+          14.818,
+          13.86,
+          13.889
+        ],
+        "median": 13.889,
+        "min": 13.86,
+        "max": 14.818
+      },
+      "e2e_ms": {
+        "values": [
+          375.541,
+          375.855,
+          375.711
+        ],
+        "median": 375.711,
+        "min": 375.541,
+        "max": 375.855
+      },
+      "tpot_ms": {
+        "median": 2.849
+      },
+      "throughput_tok_s": 2725.5
+    }
+  },
+  "memory": {
+    "kv_bytes_per_token": 114688,
+    "kv_granularity_tokens": 16,
+    "gpu_memory_utilization": 0.92,
+    "num_gpu_blocks": 20337,
+    "kv_capacity_tokens": 325392,
+    "max_concurrency_x": 635.53125,
+    "weights_bytes_checkpoint": 1503264768,
+    "kv_pool_gib": 34.7556,
+    "torch_allocated_gib": 35.8991,
+    "torch_peak_allocated_gib": 35.9085,
+    "torch_reserved_gib": 35.9863,
+    "device_used_gib": 36.5528,
+    "nvidia_smi_used_gib": 36.5537,
+    "device_total_gib": 39.4926
+  },
+  "startup": {
+    "engine_init_s": 143.84
+  },
+  "versions": {
+    "vllm": "0.33.0",
+    "torch": "2.14.0+cu130"
+  },
+  "notes": [
+    "TTFT is the time of a 1-token request; TPOT = (e2e - TTFT) / (gen_tokens - 1), medians"
+  ]
+}

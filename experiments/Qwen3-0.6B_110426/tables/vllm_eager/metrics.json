@@ -1,0 +1,96 @@
+{
+  "system": "vllm",
+  "mode": "eager",
+  "model": "Qwen/Qwen3-0.6B",
+  "protocol": {
+    "prompt_tokens": 39,
+    "gen_tokens": 128,
+    "repeats": 3,
+    "batch_sizes": [
+      1,
+      8
+    ],
+    "greedy": true,
+    "ignore_eos": true
+  },
+  "latency": {
+    "1": {
+      "ttft_ms": {
+        "values": [
+          19.266,
+          19.329,
+          19.105
+        ],
+        "median": 19.266,
+        "min": 19.105,
+        "max": 19.329
+      },
+      "e2e_ms": {
+        "values": [
+          2479.855,
+          2418.581,
+          2399.859
+        ],
+        "median": 2418.581,
+        "min": 2399.859,
+        "max": 2479.855
+      },
+      "tpot_ms": {
+        "median": 18.892
+      },
+      "throughput_tok_s": 52.92
+    },
+    "8": {
+      "ttft_ms": {
+        "values": [
+          19.933,
+          19.69,
+          19.687
+        ],
+        "median": 19.69,
+        "min": 19.687,
+        "max": 19.933
+      },
+      "e2e_ms": {
+        "values": [
+          2518.428,
+          2529.967,
+          2549.501
+        ],
+        "median": 2529.967,
+        "min": 2518.428,
+        "max": 2549.501
+      },
+      "tpot_ms": {
+        "median": 19.766
+      },
+      "throughput_tok_s": 404.75
+    }
+  },
+  "memory": {
+    "kv_bytes_per_token": 114688,
+    "kv_granularity_tokens": 16,
+    "gpu_memory_utilization": 0.92,
+    "num_gpu_blocks": 20491,
+    "kv_capacity_tokens": 327856,
+    "max_concurrency_x": 640.34375,
+    "weights_bytes_checkpoint": 1503264768,
+    "kv_pool_gib": 35.0188,
+    "torch_allocated_gib": 36.1548,
+    "torch_peak_allocated_gib": 36.1629,
+    "torch_reserved_gib": 36.2266,
+    "device_used_gib": 36.754,
+    "nvidia_smi_used_gib": 36.7549,
+    "device_total_gib": 39.4926
+  },
+  "startup": {
+    "engine_init_s": 11.99
+  },
+  "versions": {
+    "vllm": "0.33.0",
+    "torch": "2.14.0+cu130"
+  },
+  "notes": [
+    "TTFT is the time of a 1-token request; TPOT = (e2e - TTFT) / (gen_tokens - 1), medians"
+  ]
+}

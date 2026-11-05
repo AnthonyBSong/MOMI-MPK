@@ -1,0 +1,96 @@
+{
+  "system": "vllm",
+  "mode": "mpk_kv",
+  "model": "Qwen/Qwen3-1.7B",
+  "protocol": {
+    "prompt_tokens": 39,
+    "gen_tokens": 128,
+    "repeats": 3,
+    "batch_sizes": [
+      1,
+      8
+    ],
+    "greedy": true,
+    "ignore_eos": true
+  },
+  "latency": {
+    "1": {
+      "ttft_ms": {
+        "values": [
+          13.249,
+          12.309,
+          12.297
+        ],
+        "median": 12.309,
+        "min": 12.297,
+        "max": 13.249
+      },
+      "e2e_ms": {
+        "values": [
+          531.947,
+          532.363,
+          532.985
+        ],
+        "median": 532.363,
+        "min": 531.947,
+        "max": 532.985
+      },
+      "tpot_ms": {
+        "median": 4.095
+      },
+      "throughput_tok_s": 240.44
+    },
+    "8": {
+      "ttft_ms": {
+        "values": [
+          14.326,
+          14.254,
+          14.304
+        ],
+        "median": 14.304,
+        "min": 14.254,
+        "max": 14.326
+      },
+      "e2e_ms": {
+        "values": [
+          569.052,
+          569.189,
+          569.271
+        ],
+        "median": 569.189,
+        "min": 569.052,
+        "max": 569.271
+      },
+      "tpot_ms": {
+        "median": 4.369
+      },
+      "throughput_tok_s": 1799.05
+    }
+  },
+  "memory": {
+    "kv_bytes_per_token": 114688,
+    "kv_granularity_tokens": 16,
+    "gpu_memory_utilization": 0.92,
+    "num_gpu_blocks": 4096,
+    "kv_capacity_tokens": 65536,
+    "max_concurrency_x": 128.0,
+    "weights_bytes_checkpoint": 4063479808,
+    "kv_pool_gib": 7.0,
+    "torch_allocated_gib": 10.2371,
+    "torch_peak_allocated_gib": 10.2535,
+    "torch_reserved_gib": 10.3184,
+    "device_used_gib": 10.8849,
+    "nvidia_smi_used_gib": 10.8857,
+    "device_total_gib": 39.4926
+  },
+  "startup": {
+    "engine_init_s": 17.4
+  },
+  "versions": {
+    "vllm": "0.33.0",
+    "torch": "2.14.0+cu130"
+  },
+  "notes": [
+    "TTFT is the time of a 1-token request; TPOT = (e2e - TTFT) / (gen_tokens - 1), medians"
+  ]
+}

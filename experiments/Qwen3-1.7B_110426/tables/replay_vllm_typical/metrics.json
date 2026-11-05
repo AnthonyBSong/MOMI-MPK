@@ -1,0 +1,50 @@
+{
+  "system": "vllm",
+  "mode": "replay",
+  "model": "Qwen/Qwen3-1.7B",
+  "replay": {
+    "sample": "data/burstgpt/qwen/window_typical_10min.csv",
+    "rows_in_slice": 45,
+    "requests": 25,
+    "dropped": 20,
+    "clipped": 0,
+    "fit": "drop",
+    "max_total_tokens": 512,
+    "time_scale": 10.0,
+    "replay_span_s": 58.9,
+    "max_running": 256,
+    "completed": 25,
+    "makespan_s": 60.361,
+    "output_tokens_per_s": 33.23,
+    "ttft_ms": {
+      "p50": 14.572,
+      "p95": 20.64
+    },
+    "tpot_ms": {
+      "p50": 4.072,
+      "p95": 4.2
+    },
+    "live_kv_tokens": {
+      "mean": 279.0,
+      "peak": 701
+    },
+    "allocated_kv_tokens": {
+      "mean": 287.4,
+      "peak": 720
+    },
+    "kv_pool_tokens": 299024,
+    "peak_pool_use_pct": 0.241,
+    "mean_unused_in_allocated_pct": 2.94
+  },
+  "memory": {
+    "kv_bytes_per_token": 114688,
+    "kv_granularity_tokens": 16,
+    "kv_capacity_tokens": 299024,
+    "num_gpu_blocks": 18689
+  },
+  "versions": {
+    "vllm": "0.33.0"
+  },
+  "notes": [],
+  "wall_time_s": 117.49
+}

@@ -1,0 +1,88 @@
+{
+  "system": "pytorch",
+  "mode": "cudagraph",
+  "model": "Qwen/Qwen3-8B",
+  "protocol": {
+    "prompt_tokens": 39,
+    "gen_tokens": 128,
+    "repeats": 3,
+    "batch_sizes": [
+      1
+    ],
+    "greedy": true,
+    "ignore_eos": true
+  },
+  "latency": {
+    "1": {
+      "ttft_ms": {
+        "values": [
+          22.288,
+          21.833,
+          21.856
+        ],
+        "median": 21.856,
+        "min": 21.833,
+        "max": 22.288
+      },
+      "e2e_ms": {
+        "values": [
+          2444.86,
+          2444.245,
+          2444.492
+        ],
+        "median": 2444.492,
+        "min": 2444.245,
+        "max": 2444.86
+      },
+      "tpot_ms": {
+        "values": [
+          19.075,
+          19.074,
+          19.076
+        ],
+        "median": 19.075,
+        "min": 19.074,
+        "max": 19.076
+      },
+      "throughput_tok_s": 52.36
+    }
+  },
+  "memory": {
+    "after_load_allocated_gib": 15.2584,
+    "weights_gib": 15.2564,
+    "kv_bytes_per_token": 147456,
+    "kv_capacity_tokens": 512,
+    "kv_granularity_tokens": 512,
+    "kv_pool_gib": 0.0703,
+    "warmup_reserved_growth_gib": 0.0957,
+    "warmup_peak_reserved_growth_gib": 0.0957,
+    "torch_allocated_gib": 15.3287,
+    "torch_peak_allocated_gib": 15.3288,
+    "torch_reserved_gib": 15.4258,
+    "activation_peak_gib": 0.0001,
+    "device_used_gib": 15.9844,
+    "nvidia_smi_used_gib": 15.9854,
+    "device_total_gib": 39.4926
+  },
+  "startup": {
+    "load_s": 7.92,
+    "compile_and_warmup_s": 28.02
+  },
+  "versions": {
+    "torch": "2.8.0+cu128",
+    "transformers": "4.57.1"
+  },
+  "notes": [
+    "cudagraph: torch._dynamo.config.inline_inbuilt_nn_modules = False, so the weights are static graph inputs rather than copied in on every replay",
+    "CUDA graph private pools are inside torch_reserved; warmup_reserved_growth_gib is the reserve added while compiling and capturing"
+  ],
+  "profile": {
+    "decode_steps": 16,
+    "gpu_ops_per_token": 2438.5,
+    "kernel_launch_calls_per_token": 1.0,
+    "graph_launches_per_token": 1.0,
+    "gpu_ms_per_token": 19.328,
+    "tpot_ms": 19.075,
+    "gpu_busy_pct": 101.3
+  }
+}
