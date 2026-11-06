@@ -192,3 +192,23 @@ show whether they read it), and it recomputes the first block as plain dot produ
 from global memory, without shared memory or tensor cores (right values point at the tensor-core path, wrong values
 at the data it reads). The dump now also records whether MPK's copy of the output-layer weights changed during the
 run, and keeps the weights of each task's first block.
+
+## 2026-11-05: MPK runs are split into emit, parallel build, and run from a prebuilt launcher (Anthony Song)
+Decision: `run_config.py --phase emit|build|run` with the driver's `--emit-only` / `--prebuilt-kernel`; graphs of
+models that fit next to other users are emitted on the login node's A100 (same 108 SMs, compute capability 8.0) and
+built there with `--jobs 3`; `scripts/experiments/week2_session.sh` runs the rest in one interactive allocation.
+Why: nvcc took about 70 s of every run with the GPU idle. 22 runs used 397 s of GPU in total. Login nodes cap a user
+at 30 GB, and one nvcc build peaks near 8 GB (8 parallel builds were killed).
+
+## 2026-11-05: Fork instrumentation as five default-off commits; KV timestamps by join, not by a kernel change (Anthony Song)
+Decision: on the fork's `limo` branch: `extra_compile_flags`; `MPK_PROFILE_ALL_STEPS` with `TB_PROFILER_MAX_ENTRIES`;
+`MPK_PROFILER_SCHED_SLOTS`; `MPK_TASK_ID_LOG`; offline `request_max_lengths`. KV events get times from the profiler's
+scheduler passes (week2.md 2.5.4 dropped).
+Why: all are header plus Python changes compiled by the per-run nvcc, so no C++ rebuild; without the flags the
+generated code is the upstream code. The passes in the profile and in the KV log matched one to one (806 = 806).
+`request_max_lengths` replaces the simulator for MPK's BurstGPT replays: response lengths are now exact.
+
+## 2026-11-05: Value semantics and overlap safety for the lifetime analysis (Anthony Song)
+Decision: a value is one write version of a (tensor, byte range); two values may share storage only if every access
+of one reaches every access of the other in the task DAG, never from observed trace order (restates PLANNING 3.6).
+Why: MPK reuses one buffer per role across all layers; tasks run in parallel (Lamprou et al.).

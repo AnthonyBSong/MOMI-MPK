@@ -160,17 +160,20 @@ TABLE_COLS = ["model", "run", "T_batched_tokens", "sum_cudaMalloc_intermediate_b
               "pooled_buffer_bytes", "num_tasks", "num_pooled_values", "source"]
 
 
+ROOT_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+
+
 def table(summaries, out_csv):
-    rows = [json.load(open(p)) for p in summaries]
-    rows.sort(key=lambda s: (s["model"] or "", s["T_batched_tokens"] or 0, s["run"] or ""))
+    rows = [(json.load(open(p)), p) for p in summaries]
+    rows.sort(key=lambda r: (r[0]["model"] or "", r[0]["T_batched_tokens"] or 0, r[0]["run"] or ""))
     with open(out_csv, "w", newline="") as f:
         w = csv.writer(f)
         w.writerow(TABLE_COLS + [c.replace("_bytes", "_mib") for c in TABLE_COLS if c.endswith("_bytes")]
                    + ["summary"])
-        for s, p in zip(rows, summaries):
+        for s, p in rows:
             w.writerow([s[c] for c in TABLE_COLS] + [round(s[c] / 2**20, 3) for c in TABLE_COLS
-                                                      if c.endswith("_bytes")] + [os.path.abspath(p)])
-    return rows
+                                                      if c.endswith("_bytes")] + [os.path.relpath(p, ROOT_DIR)])
+    return [s for s, _ in rows]
 
 
 def main():

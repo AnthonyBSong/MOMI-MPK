@@ -23,7 +23,7 @@ RC="python scripts/experiments/run_config.py $CFG --date $DATE"
 REST=$(python3 -c "import json; print(' '.join(r['name'] for r in json.load(open('$ROOT/$CFG'))['runs'] if r['name'] != 'w2_r1'))")
 INNER="set -euo pipefail
 source scripts/setup/env.sh
-export HF_HOME=\$SCRATCH/limo/hf_cache   # staged copy of the team cache: faster to load than CFS
+[[ -d \$SCRATCH/limo/hf_cache/hub ]] && export HF_HOME=\$SCRATCH/limo/hf_cache  # optional staged copy: loads faster than CFS
 t0=\$(date +%s)
 $RC --phase run --only w2_r1 --models Qwen/Qwen3-0.6B
 python - <<'EOF'

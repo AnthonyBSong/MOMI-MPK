@@ -16,7 +16,7 @@ profile: decodes a buffer saved by the run driver's --profile-all-steps --profil
   buffer order within a slot is used, not the counter). With the task-id log, the begin entry at i has its
   TaskId at i + task_id_offset: low 32 bits = task index in task_graph.json, high 32 bits = iteration.
   Timestamps are unwrapped per slot (monotone within a slot) and shifted to one start.
-  Writes tasks.csv (one row per begin/end pair), steps.csv (scheduler TASK_SCHD_PREPARE_BATCH = one step
+  Writes tasks.csv (one row per begin/end pair; `run` puts it in traces/<run>/, it is large), steps.csv (scheduler TASK_SCHD_PREPARE_BATCH = one step
   boundary each), profile_meta.json.
 run: `python -m limo.trace run <experiments/<model>_<date>/tables/<run>>` does both for one run, taking the
   sample, slots, page size and pool from the driver command in its run.json (what analyze_experiment.sh calls).
@@ -200,7 +200,7 @@ def cmd_profile(a):
     saved = torch.load(a.profile, map_location="cpu", weights_only=False)
     tasks, steps, meta = decode_profile(saved, task_type_names(a.runtime_header))
     os.makedirs(a.out, exist_ok=True)
-    write_csv(os.path.join(a.out, "tasks.csv"), tasks)
+    write_csv(getattr(a, "tasks_out", None) or os.path.join(a.out, "tasks.csv"), tasks)  # large: keep in traces/
     write_csv(os.path.join(a.out, "steps.csv"), steps)
     meta["source"] = os.path.relpath(a.profile, ROOT)
     json.dump(meta, open(os.path.join(a.out, "profile_meta.json"), "w"), indent=1)
@@ -277,7 +277,8 @@ def cmd_run(a):
     full = os.path.join(exp, "traces", run, "profiler_full.pt")
     steps = None
     if os.path.exists(full):
-        cmd_profile(SimpleNamespace(profile=full, out=tables, runtime_header=a.runtime_header))
+        cmd_profile(SimpleNamespace(profile=full, out=tables, runtime_header=a.runtime_header,
+                                    tasks_out=os.path.join(os.path.dirname(full), "tasks.csv")))
         steps = os.path.join(tables, "steps.csv")
     kv = os.path.join(tables, "kv_events.csv")
     if os.path.exists(kv):
@@ -305,6 +306,7 @@ def main(argv=None):
     p.add_argument("profile")
     p.add_argument("--out", required=True)
     p.add_argument("--runtime-header", default=None)
+    p.add_argument("--tasks-out", default=None, help="tasks.csv path (default <out>/tasks.csv; it can be GBs)")
     k = sub.add_parser("kv")
     k.add_argument("kv_events")
     k.add_argument("--out", required=True)

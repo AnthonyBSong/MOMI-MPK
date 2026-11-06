@@ -1,0 +1,12 @@
+{
+ "num_slots": 108,
+ "num_workers": 96,
+ "entries": 14223835,
+ "buffer_full": true,
+ "task_ids": true,
+ "tasks": 7111104,
+ "scheduling_passes": 806,
+ "span_ms": 2134.166048,
+ "run_time_ms": 2391.538330078125,
+ "source": "experiments/Qwen3-0.6B_110526/traces/w2_burst_typ_R8_prof/profiler_full.pt"
+}

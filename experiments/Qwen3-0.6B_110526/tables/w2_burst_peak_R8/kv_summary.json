@@ -1,0 +1,19 @@
+{
+ "source": "experiments/Qwen3-0.6B_110526/tables/w2_burst_peak_R8/kv_events.csv",
+ "scheduling_passes": 8296,
+ "max_live_pages": 3,
+ "page_allocations": 256,
+ "sim_steps": 8295,
+ "pool_tokens": 65536,
+ "max_pool_fraction_allocated": 0.1875,
+ "mean_live_tokens_over_allocated": 0.038953648653379386,
+ "mean_allocated_over_pool": 0.070613850048216,
+ "peak_live_tokens": 503,
+ "memory_phases_gib": {
+  "start": 0.416,
+  "model_loaded": 8.91,
+  "graph_built": 9.213,
+  "kernel_initialised": 9.777,
+  "after_run": 9.797
+ }
+}

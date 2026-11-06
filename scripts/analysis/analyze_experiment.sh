@@ -19,6 +19,16 @@ for exp in "$@"; do
     python "$A/analyze_task_graph.py" "$tg" "$exp/tables/$run" "${LOG[@]}" "${GUIDS[@]}" > /dev/null
     echo "tgraph   $run"
   done
+  # Week 2: task-graph parser and static bound (limo/tgraph.py, limo/lifetimes.py); skip runs already current.
+  for tg in "$exp"/tgraphs/*/; do
+    run=$(basename "$tg"); t="$exp/tables/$run"
+    [[ -f "$tg/task_graph_rank0.json" ]] || continue
+    [[ "$t/lifetimes_summary.json" -nt "$tg/task_graph_rank0.json" ]] && continue
+    CHECK=()
+    [[ -f "$t/tgraph_summary.json" ]] && CHECK=(--check "$t/tgraph_summary.json")
+    (cd "$ROOT" && python -m limo.tgraph "$tg" --out "$t" "${CHECK[@]}" > /dev/null \
+       && python -m limo.lifetimes "$tg" --out "$t" > /dev/null) && echo "bound    $run" || echo "bound    $run FAILED"
+  done
   for raw in "$exp"/traces/*/profiler_raw.pt; do
     [[ -f "$raw" ]] || continue
     run=$(basename "$(dirname "$raw")")

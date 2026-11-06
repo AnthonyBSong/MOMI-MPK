@@ -6,6 +6,7 @@
 #        ./project.sh burstgpt         BurstGPT -> Qwen samples and MPK KV policy simulations (login node, no GPU)
 #        ./project.sh baselines        MPK, PyTorch ladder, vLLM, SGLang under one protocol, and the BurstGPT
 #                                      replays on the GPU (1 A100-40GB)
+#        ./project.sh week2            week-2 memory runs (login-node builds, then ~7 GPU-minutes)
 #        ./project.sh analyze <exp...> analysis only, e.g. experiments/Qwen3-0.6B_110226
 # Requires: Perlmutter, SLURM account m4999 (LIMO_ACCOUNT), see scripts/setup/env.sh.
 set -euo pipefail
@@ -39,6 +40,15 @@ case "${1:-}" in
       configs/system/baseline_mpk_protocol.json configs/system/baseline_pytorch.json \
       configs/system/baseline_vllm.json configs/system/baseline_sglang.json configs/workloads/burstgpt_qwen.json
     "$ROOT/scripts/analysis/analyze_experiment.sh" "$ROOT"/experiments/Qwen3-*_"${LIMO_DATE:-$(date +%m%d%y)}"
+    ;;
+  week2)  # emit + build on the login node (no GPU charge), then one short GPU allocation, then analysis
+    (source "$ROOT/scripts/setup/env.sh" && { [[ -d "$SCRATCH/limo/hf_cache/hub" ]] && export HF_HOME="$SCRATCH/limo/hf_cache" || true; } \
+      && python "$ROOT/scripts/experiments/run_config.py" "$ROOT/configs/workloads/week2_memory.json" \
+           --phase emit --models Qwen/Qwen3-0.6B Qwen/Qwen3-1.7B \
+      && python "$ROOT/scripts/experiments/run_config.py" "$ROOT/configs/workloads/week2_memory.json" \
+           --phase build --models Qwen/Qwen3-0.6B Qwen/Qwen3-1.7B --jobs 3)
+    "$ROOT/scripts/experiments/week2_session.sh" 00:40:00
+    "$ROOT/scripts/analysis/analyze_experiment.sh" "$ROOT"/experiments/Qwen3-*_"$(date +%m%d%y)"
     ;;
   analyze)
     shift

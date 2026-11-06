@@ -1,0 +1,56 @@
+{
+  "num_tasks": 14316,
+  "tasks_by_type": {
+    "LINEAR": 7008,
+    "LINEAR_WITH_RESIDUAL": 4608,
+    "SILU_MUL": 1728,
+    "RMS_NORM": 584,
+    "PAGED_ATTENTION_1": 288,
+    "ARGMAX_PARTIAL": 96,
+    "TERMINATE": 1,
+    "BEGIN_TASK_GRAPH": 1,
+    "EMBEDDING": 1,
+    "ARGMAX_REDUCE": 1
+  },
+  "num_events": 2334,
+  "events_by_type": {
+    "EVENT_TERMINATION": 1,
+    "EVENT_LAUNCH_DEPENDENT_TASKS": 1,
+    "EVENT_EMPTY": 2331,
+    "EVENT_END_OF_TASK_GRAPH": 1
+  },
+  "num_first_tasks": 1,
+  "num_tensors_referenced": 378,
+  "checks": {
+    "acyclic": true,
+    "num_edges_task_to_task": 229064,
+    "num_levels": 293,
+    "mpk_walk_executed_tasks": 14314,
+    "mpk_walk_triggered_events": 2332,
+    "compute_tasks": 14314,
+    "events_with_waiters_not_equal_launch_range": 0,
+    "byte_range_checked_ios": 40243,
+    "byte_range_violations": 0,
+    "failures": []
+  },
+  "num_values": 660,
+  "values_by_class": {
+    "intermediate": 293,
+    "rotary_table": 2,
+    "weight": 219,
+    "token_io": 2,
+    "shuffled_weight_copy": 72,
+    "kv_cache": 72
+  },
+  "value_flags": {
+    "unread": 1
+  },
+  "flagged_values": {
+    "unread": [
+      "output_token#1"
+    ]
+  },
+  "source": "/global/cfs/cdirs/m4999/team16/Limo/experiments/Qwen3-8B_110226/tgraphs/mpk_8tok_guids",
+  "count_check_against": "/global/u1/a/abs343/Limo/experiments/Qwen3-8B_110226/tables/mpk_8tok_guids/tgraph_summary.json",
+  "count_check_diff": {}
+}
