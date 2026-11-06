@@ -1,0 +1,42 @@
+diff -ru a/include/mirage/persistent_kernel/tasks/ampere/linear.cuh b/include/mirage/persistent_kernel/tasks/ampere/linear.cuh
+--- a/include/mirage/persistent_kernel/tasks/ampere/linear.cuh
++++ b/include/mirage/persistent_kernel/tasks/ampere/linear.cuh
+@@ -35,6 +35,16 @@
+ namespace kernel {
+ 
+ using bfloat16 = type::bfloat16_t;
++
++// Limo probe "cg": copy the input (activation) tiles with cp.async.cg, which bypasses the SM's L1 cache,
++// instead of copy_sm80.cuh's load_smem (cp.async.ca, cached in L1).
++template <typename T>
++__device__ __forceinline__ void load_smem_bypass_l1(T *smem_ptr, T const *gmem_ptr) {
++  uint32_t smem_int_ptr = static_cast<uint32_t>(__cvta_generic_to_shared(smem_ptr));
++  asm volatile("cp.async.cg.shared.global.L2::128B [%0], [%1], 16, %2;\n" ::"r"(smem_int_ptr),
++               "l"(gmem_ptr), "r"(16));
++}
++
+ template <typename T,
+           int BATCH_SIZE,
+           int OUTPUT_SIZE,
+@@ -229,8 +239,8 @@
+           int src_row = row_within;
+           int dst_row = row_within;
+ 
+-          load_smem(input_smem(dst_row, dst_col, istage),
+-                    input_dmem(src_row, src_col));
++          load_smem_bypass_l1(input_smem(dst_row, dst_col, istage),
++                              input_dmem(src_row, src_col));
+         }
+ #pragma unroll
+         for (int chunk = 0; chunk < NUM_CHUNKS_B / NUM_THREADS; chunk++) {
+@@ -311,8 +321,8 @@
+                 int src_row = row_within;
+                 int dst_row = row_within;
+ 
+-                load_smem(input_smem(dst_row, dst_col, ismem_write_stage),
+-                          input_dmem(src_row, src_col));
++                load_smem_bypass_l1(input_smem(dst_row, dst_col, ismem_write_stage),
++                                    input_dmem(src_row, src_col));
+               }
+ #pragma unroll
+               for (int chunk = 0; chunk < NUM_CHUNKS_B / NUM_THREADS; chunk++) {

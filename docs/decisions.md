@@ -144,3 +144,29 @@ of eight requests frees its KV page one step after the simulator's finish step. 
 the first 64 of each output-layer task's 1,600 columns are wrong (tasks 2 to 96 for the first request, all 96 for
 later ones), found by feeding MPK's outputs back through the PyTorch model; details in
 `docs/report/week1/week1_report.pdf` (section "Problems found in MPK on the A100").
+
+## 2026-11-05: The output-layer bug is inside MPK's A100 output layer, in how its first 64-column block is formed (Bobby Zhang)
+Decision: debug the second MPK bug with small header patches that each test one explanation
+(`scripts/experiments/mpk_probes/`, built by `scripts/setup/make_mpk_probe.sh` into `$SCRATCH` and selected per run
+through `MIRAGE_ROOT`, so the shared clone stays unchanged), and with the driver's `--dump-output-layer`, which saves
+the last step's output-layer input, scores and per-task maxima (`configs/system/mpk_output_layer_probe.json`,
+results in `experiments/Qwen3-0.6B_110526/tables/`, checked by `scripts/analysis/check_output_layer_dump.py`).
+Why: in one GPU session (about 7 minutes, Qwen3-0.6B, 8 identical requests) the saved scores showed:
+- In every row of the last step, the first 64 columns of each output-layer task are wrong (all 96 tasks, except
+  in the first row, where the first task's block is right); the other 24 blocks of every task equal PyTorch's
+  product of the same input exactly. Only the output-layer tasks write this buffer.
+- The wrong values are not the output layer applied to any input (the best least-squares input leaves 90% of them
+  unexplained), not a sum over part of the inner dimension, and not another row's or block's scores. In the
+  padding task, whose weights are all zero so that any product is 0, MPK writes one nonzero value per row in all
+  64 columns. The first block's result is therefore formed from data other than the matrix product.
+- Four explanations are ruled out: a stale L1 copy of the input (input copied past L1), the output layer starting
+  before its input is visible (a 35 us wait first), asynchronous copies left by the worker's previous task (waiting
+  for them first), and a stale L1 copy in the per-task maximum (scores read past L1). Three of these runs give
+  tokens and wrong values bit-identical to the unpatched run, which itself repeats the 2026-11-04 tokens exactly,
+  so the error is deterministic, not a timing race between SMs.
+- Not explained yet: at the last step, the per-task maxima of rows 2 to 8 do not match the scores left in the
+  buffer.
+A second set of probes is built and compile-tested: writing the result registers straight to global memory without
+the shared-memory accumulator, zeroing the accumulator again right before the result is added, computing the first
+block twice, and clearing all of the task's shared memory before it starts. Which of these removes the error
+names the step that goes wrong.

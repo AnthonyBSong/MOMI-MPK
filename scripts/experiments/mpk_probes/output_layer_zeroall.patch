@@ -1,0 +1,19 @@
+--- a/include/mirage/persistent_kernel/tasks/ampere/linear.cuh
++++ b/include/mirage/persistent_kernel/tasks/ampere/linear.cuh
+@@ -167,6 +167,16 @@
+ 
+   OutputFullSmem output_smem(shared_output);
+ 
++  // Limo probe "zeroall": clear every byte of shared memory this task uses before starting, so nothing left by the
++  // worker's previous task can be read.
++  cp_async_wait<0>();
++  __syncthreads();
++  for (int i = threadIdx.x; i < (int)((SHARED_OUTPUT_OFFSET + sizeof(T) * BATCH_SIZE * OUTPUT_ATOM_SIZE) / 16);
++       i += NUM_THREADS) {
++    reinterpret_cast<__uint128_t *>(smem)[i] = 0ul;
++  }
++  __syncthreads();
++
+ #pragma unroll
+   for (uint32_t m = 0; m < NUM_ITERS_M; m++) {
+     // If we use NUM_ITERS_M and NUM_ITERS_N inside NUM_ITERS_K, the

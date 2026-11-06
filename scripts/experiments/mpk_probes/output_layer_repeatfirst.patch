@@ -1,0 +1,16 @@
+--- a/include/mirage/persistent_kernel/tasks/ampere/linear.cuh
++++ b/include/mirage/persistent_kernel/tasks/ampere/linear.cuh
+@@ -172,8 +172,12 @@
+     // If we use NUM_ITERS_M and NUM_ITERS_N inside NUM_ITERS_K, the
+     // loop for NUM_ITERS_K couldn't be unrolled in nvcc which hurts
+     // performance.
++    // Limo probe "repeatfirst": the output layer (more than one 64-column block) computes its first block twice
++    // (passes 0 and 1 both do block 0), so the second result overwrites the first.
++    constexpr int EXTRA_PASSES = NUM_ITERS_N > 1 ? 1 : 0;
+ #pragma unroll
+-    for (uint32_t nn = 0; nn < NUM_ITERS_N; nn++) {
++    for (uint32_t pass = 0; pass < NUM_ITERS_N + EXTRA_PASSES; pass++) {
++      uint32_t const nn = pass < EXTRA_PASSES ? 0 : pass - EXTRA_PASSES;
+       float s_frag[8];
+ 
+       // should we sync here? if NUM_ITERS_N > 1, I suppose we should do it,

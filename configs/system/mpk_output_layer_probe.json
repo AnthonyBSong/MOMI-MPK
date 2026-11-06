@@ -1,0 +1,74 @@
+{
+  "name": "mpk_output_layer_probe",
+  "description": "Locate the wrong output-layer scores of MPK on the A100 (the first 64 of each output-layer task's 1,600 columns; docs/decisions.md, 2026-11-04). Same setup as fix_b8_128tok of configs/system/mpk_batch_fix.json: 8 identical requests, shared protocol prompt, 8 tokens per step, max_seq_length 167. Every run saves the last step's output-layer input, scores and per-task maxima (--dump-output-layer). probe_stock_b8 uses MPK's headers unchanged; each other run compiles the kernel with one patch from scripts/experiments/mpk_probes (headers built by scripts/setup/make_mpk_probe.sh): cg copies the output layer's input tiles past the L1 cache, delay makes the output layer wait about 35 us before reading its input, drain waits for asynchronous copies left by the worker's previous task, argcg makes the per-task maximum read the scores past the L1 cache. scripts/analysis/check_output_layer_dump.py checks each run. Second round, after the first showed the wrong values are made inside the output layer's first block: direct writes the output layer's result registers straight to global memory without the shared-memory accumulator, latezero zeroes the accumulator again right before the result is added, repeatfirst computes the first block twice, zeroall clears all of the task's shared memory before it starts.",
+  "system": "mpk_demo",
+  "models": [
+    "Qwen/Qwen3-0.6B"
+  ],
+  "common_args": [
+    "--use-mirage",
+    "--ignore-eos",
+    "--max-num-batched-tokens",
+    "8",
+    "--max-seq-length",
+    "167",
+    "--max-num-batched-requests",
+    "8",
+    "--dump-output-layer",
+    "{traces}/output_layer_dump.pt"
+  ],
+  "runs": [
+    {
+      "name": "probe_stock_b8"
+    },
+    {
+      "name": "probe_cg_b8",
+      "env": {
+        "MIRAGE_ROOT": "$SCRATCH/limo/mpk_probes/output_layer_cg"
+      }
+    },
+    {
+      "name": "probe_delay_b8",
+      "env": {
+        "MIRAGE_ROOT": "$SCRATCH/limo/mpk_probes/output_layer_delay"
+      }
+    },
+    {
+      "name": "probe_drain_b8",
+      "env": {
+        "MIRAGE_ROOT": "$SCRATCH/limo/mpk_probes/output_layer_drain"
+      }
+    },
+    {
+      "name": "probe_argcg_b8",
+      "env": {
+        "MIRAGE_ROOT": "$SCRATCH/limo/mpk_probes/output_layer_argcg"
+      }
+    },
+    {
+      "name": "probe_direct_b8",
+      "env": {
+        "MIRAGE_ROOT": "$SCRATCH/limo/mpk_probes/output_layer_direct"
+      }
+    },
+    {
+      "name": "probe_latezero_b8",
+      "env": {
+        "MIRAGE_ROOT": "$SCRATCH/limo/mpk_probes/output_layer_latezero"
+      }
+    },
+    {
+      "name": "probe_repeatfirst_b8",
+      "env": {
+        "MIRAGE_ROOT": "$SCRATCH/limo/mpk_probes/output_layer_repeatfirst"
+      }
+    },
+    {
+      "name": "probe_zeroall_b8",
+      "env": {
+        "MIRAGE_ROOT": "$SCRATCH/limo/mpk_probes/output_layer_zeroall"
+      }
+    }
+  ],
+  "timeout_s": 200
+}

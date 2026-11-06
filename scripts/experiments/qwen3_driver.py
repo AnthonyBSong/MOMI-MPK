@@ -20,6 +20,10 @@
 #     memory access (2026-11-04). --no-ampere-attention-fix turns this off.
 #   - With more than one request, --save-tokens also writes token_ids_per_request (each request's first
 #     generated tokens) so batched outputs can be compared with batch 1.
+#   - --dump-output-layer PATH allocates the output layer's input (rmsnorm_out), its scores (argmax_in) and the
+#     per-task maxima (argmax_part_value, argmax_part_index) as torch tensors attached to MPK instead of MPK's own
+#     buffers, and after the run saves them with torch.save, so the last step's output layer can be checked
+#     (scripts/analysis/check_output_layer_dump.py). Off by default.
 import os as _os, sys as _sys
 _sys.path.insert(0, _os.path.join(_os.environ["MIRAGE_HOME"], "demo", "qwen3"))
 from models.modeling_qwen3 import Qwen3ForCausalLM, plan_qwen3_kv_cache
@@ -183,6 +187,8 @@ if __name__ == "__main__":
     parser.add_argument("--kv-event-log", default=None, help="Limo: write MPK's KV page events to this CSV")
     parser.add_argument("--no-ampere-attention-fix", action="store_true",
                         help="Limo: keep MPK's A100 attention parameter layout as is (crashes above batch 1)")
+    parser.add_argument("--dump-output-layer", default=None,
+                        help="Limo: save the last step's output-layer input, scores and per-task maxima to this file")
     parser.add_argument("--profiler-entries", type=int, default=3000 * 128,
                         help="Limo: profiler buffer entries (uint64); upstream default 3000*128")
     args = parser.parse_args()
@@ -450,12 +456,15 @@ if __name__ == "__main__":
             name="embed_out",
             io_category="cuda_tensor",
         )
-        rmsnorm_out = mpk.new_tensor(
-            dims=(args.max_num_batched_tokens, hidden_size),
-            dtype=mi.bfloat16,
-            name="rmsnorm_out",
-            io_category="cuda_tensor",
-        )
+        dump_tensors = {}
+
+        def _buffer(name, dims, dtype, torch_dtype):  # Limo: see --dump-output-layer in the header
+            if args.dump_output_layer is None:
+                return mpk.new_tensor(dims=dims, dtype=dtype, name=name, io_category="cuda_tensor")
+            dump_tensors[name] = torch.zeros(dims, dtype=torch_dtype, device="cuda")
+            return mpk.attach_input(torch_tensor=dump_tensors[name], name=name)
+
+        rmsnorm_out = _buffer("rmsnorm_out", (args.max_num_batched_tokens, hidden_size), mi.bfloat16, torch.bfloat16)
         attn_in = mpk.new_tensor(
             dims=(args.max_num_batched_tokens, fused_outdim_1 // world_size), # [6, 6144]
             dtype=mi.bfloat16,
@@ -524,24 +533,11 @@ if __name__ == "__main__":
             name="mlp_final",
             io_category="nvshmem_tensor" if world_size > 1 else "cuda_tensor",
         )
-        argmax_in = mpk.new_tensor(
-            dims=(args.max_num_batched_tokens, vocab_size),
-            dtype=mi.bfloat16,
-            name="argmax_in",
-            io_category="cuda_tensor",
-        )
-        argmax_part_value = mpk.new_tensor(
-            dims=(args.max_num_batched_tokens, mpk.num_workers),
-            dtype=mi.bfloat16,
-            name="argmax_part_value",
-            io_category="cuda_tensor",
-        )
-        argmax_part_index = mpk.new_tensor(
-            dims=(args.max_num_batched_tokens, mpk.num_workers),
-            dtype=mi.int64,
-            name="argmax_part_index",
-            io_category="cuda_tensor",
-        )
+        argmax_in = _buffer("argmax_in", (args.max_num_batched_tokens, vocab_size), mi.bfloat16, torch.bfloat16)
+        argmax_part_value = _buffer("argmax_part_value", (args.max_num_batched_tokens, mpk.num_workers),
+                                    mi.bfloat16, torch.bfloat16)
+        argmax_part_index = _buffer("argmax_part_index", (args.max_num_batched_tokens, mpk.num_workers),
+                                    mi.int64, torch.int64)
         # Temperature/top-k/top-p sampling keeps its candidates in fp32 and
         # needs topk_max + 2 slots per worker (candidates, chunk max, chunk
         # exp-sum); greedy decoding keeps using the argmax buffers above.
@@ -1023,6 +1019,11 @@ if __name__ == "__main__":
             with open(_os.path.splitext(args.kv_event_log)[0] + "_summary.json", "w") as _f:
                 _json.dump(_summary, _f, indent=2)
 
+        if args.dump_output_layer is not None:  # Limo: the last step's output layer, see the header
+            torch.save({"tensors": {k: v.cpu() for k, v in dump_tensors.items()},
+                        "num_workers": mpk.num_workers, "step": step.cpu(),
+                        "prompt_lengths": prompt_lengths.cpu(), "tokens": tokens.cpu()}, args.dump_output_layer)
+            print(f"Saved the output layer's last step to {args.dump_output_layer}")
         print("tokens.shape = ", tokens.shape)
         for r in range(total_num_requests):
             generated_ids = tokens[r, : step[r] + 1]

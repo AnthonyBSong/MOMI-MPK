@@ -1,0 +1,15 @@
+diff -ru a/include/mirage/persistent_kernel/tasks/ampere/argmax.cuh b/include/mirage/persistent_kernel/tasks/ampere/argmax.cuh
+--- a/include/mirage/persistent_kernel/tasks/ampere/argmax.cuh
++++ b/include/mirage/persistent_kernel/tasks/ampere/argmax.cuh
+@@ -95,7 +95,10 @@
+     long long local_idx = -1;
+ #pragma unroll
+     for (int i = tidx; i < valid_len; i += NUM_THREADS) {
+-      T val = input[i + batch_idx * CHUNK_SIZE * NUM_PARTIAL_TASKS];
++      // Limo probe "argcg": read the score with ld.global.cg (L2 only, never a cached L1 or read-only copy).
++      T val;
++      *reinterpret_cast<unsigned short *>(&val) = __ldcg(reinterpret_cast<unsigned short const *>(
++          &input[i + batch_idx * CHUNK_SIZE * NUM_PARTIAL_TASKS]));
+       if (val > local_max) {
+         local_max = val;
+         local_idx = i;
