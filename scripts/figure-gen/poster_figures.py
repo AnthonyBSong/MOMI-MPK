@@ -91,14 +91,14 @@ PAGE = 4096
 b.fill_between(t, alloc, step="post", color=OTHER, linewidth=0,
                label="handed out (whole 4,096-slot pages)")
 b.fill_between(t, live, step="post", color=S[1], linewidth=0, label="filled (slots holding a token)")
-b.set_ylim(0, 4.3 * PAGE)
+b.set_ylim(0, 3.15 * PAGE)
 b.set_yticks([0, PAGE, 2 * PAGE, 3 * PAGE], ["0", "1 page", "2 pages", "3 pages"])
 b.set_ylabel("KV pages handed out")
 sec = b.secondary_yaxis("right")  # the same scale in slots: 1 page = 4,096 slots
 sec.set_yticks([0, PAGE, 2 * PAGE, 3 * PAGE], ["0", "4,096", "8,192", "12,288"])
 sec.set_ylabel("slots")
 b.annotate(f"{float(mpk['unused_in_allocated_pct']):.0f}% of handed-out slots stay empty", xy=(45, PAGE),
-           xytext=(25, 2.4 * PAGE), fontsize=10, fontweight="bold", arrowprops=dict(arrowstyle="->", color=INK2))
+           xytext=(25, 2.3 * PAGE), fontsize=10, fontweight="bold", arrowprops=dict(arrowstyle="->", color=INK2))
 b.tick_params(labelbottom=False)
 b.set_title("Real traffic: MPK's KV pages are almost empty", fontsize=12, loc="left", fontweight="bold")
 
