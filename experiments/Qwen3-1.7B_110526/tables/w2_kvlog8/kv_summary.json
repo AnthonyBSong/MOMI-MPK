@@ -1,0 +1,19 @@
+{
+ "source": "experiments/Qwen3-1.7B_110526/tables/w2_kvlog8/kv_events.csv",
+ "scheduling_passes": 644,
+ "max_live_pages": 8,
+ "page_allocations": 8,
+ "sim_steps": 643,
+ "pool_tokens": 65536,
+ "max_pool_fraction_allocated": 0.5,
+ "mean_live_tokens_over_allocated": 0.06889058804604897,
+ "mean_allocated_over_pool": 0.34879658385093165,
+ "peak_live_tokens": 3153,
+ "memory_phases_gib": {
+  "start": 0.416,
+  "model_loaded": 11.856,
+  "graph_built": 12.451,
+  "kernel_initialised": 14.219,
+  "after_run": 14.238
+ }
+}

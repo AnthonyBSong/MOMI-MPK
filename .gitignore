@@ -66,6 +66,7 @@ conda/
 
 # Raw input data (fetched by setup); keep only small derived samples
 data/burstgpt/raw/
+!data/burstgpt/qwen/*.csv
 data/**/*.zip
 
 # Regenerable range/version inventories (large for T=512); retain compact summaries and curves.

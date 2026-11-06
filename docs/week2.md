@@ -4,19 +4,97 @@ Owner: Anthony Song. Builds on `docs/week1_baseline.md` and the week-1 report (`
 number below cites the result folder it came from or is labeled an estimate. Read `PLANNING.md` 3.1 and 3.3
 first; this page is the concrete week-2 slice of those items plus the BurstGPT replay that feeds 3.2.
 
-## Implementation status, 2026-11-05
+## Exact range analysis status, 2026-11-06
 
 The CPU parser, versioned producer/consumer analysis, lifetime sweep, verified analytical pool,
-and summary integration are implemented. See `limo/README.md` for reproducible commands and formats.
-Results are `experiments/Qwen3-{0.6B,1.7B,8B}_110226/tables/mpk_{8,64,512}tok/`;
-`experiments/memory_analysis_110526/tables/memory_comparison.csv` combines their compact summaries.
+and summary integration from `memory-analysis` are available under `limo.memory`. See `limo/README.md`
+for commands and formats. Recorded results are in
+`experiments/Qwen3-{0.6B,1.7B,8B}_110226/tables/mpk_{8,64,512}tok/`;
+`experiments/memory_analysis_110526/tables/memory_comparison.csv` combines their summaries.
+New batch outputs go to `tables/<run>/memory/`, preserving the report pipeline's table formats.
 Representative figures are under `figures/week2/Qwen3-0.6B/`, with DOT and figure manifests in the
 corresponding experiment's `graphs/` directory. Detailed range/version CSVs are regenerable and ignored.
 
-The instrumentation design is complete in `docs/instrumentation.md`; it supersedes the preliminary
-instrumentation sketch below. Fork implementation, GPU validation, profiler/KV trace parsing and BurstGPT
-replay remain separate work. The CPU live-byte curve is an ASAP schedule result, not an arbitrary-schedule
-bound or measured timeline. T=64/512 remain static-only on the current A100 baseline.
+`docs/instrumentation.md` records the independent instrumentation proposal; the implemented fork,
+GPU runs, profiler/KV parsing and BurstGPT replay are described in section 0 below. The CPU live-byte
+curve is an ASAP schedule result, not an arbitrary-schedule bound or measured timeline. The recorded
+T=64/512 results from the week-1 A100 baseline are static-only.
+
+## 0. Status and results (2026-11-05, Anthony Song)
+
+Everything in sections 2 to 4 is done, including the fork commits planned for week 3 (2.5.1 to 2.5.3 and 2.5.6) and
+GPU run 7. All GPU runs were made in one interactive allocation: 22 runs, 397 s of GPU time
+(`experiments/week2_session_110526.log`, gitignored). Numbers below cite `experiments/<model>_110526/tables/<run>/`.
+
+**How the GPU time was saved.** MPK's nvcc build (about 70 s) used to run inside every GPU run while the GPU sat
+idle (week-1 runs: 75 s each, `Qwen3-0.6B_110226/tables/mpk_8tok/run.json`). `run_config.py --phase emit|build|run`
+now emits each run's task graph and nvcc command (`--emit-only`), builds all launchers in parallel, and runs each one
+from its prebuilt launcher (`--prebuilt-kernel`, MPK's `load_mpk_kernel`). The login node's A100 has the same
+108 SMs and compute capability, so the Qwen3-0.6B and 1.7B graphs were emitted and built there for free; only the
+three Qwen3-8B graphs were emitted on the compute node, and they were built in the background while the smaller
+models ran. A run now takes 10 to 37 s. `scripts/experiments/week2_session.sh` is the whole recipe; it stops after
+the first run unless that run generated exactly 64 tokens, and every run has a 300 s limit.
+
+**Fork (`mirage/`, branch `limo`, 5 commits on `4d09bba`, all default off, header and Python only, no C++ rebuild):**
+`extra_compile_flags`; `MPK_PROFILE_ALL_STEPS` + `TB_PROFILER_MAX_ENTRIES` (bounded buffer); `MPK_PROFILER_SCHED_SLOTS`
+(the scheduler kernel gets its own profiler tracks; fixes the `KeyError((12, 0))` header overwrite);
+`MPK_TASK_ID_LOG` (full TaskId with iteration per worker entry); `request_max_lengths` (per-request maximum length
+in offline mode, so BurstGPT response lengths are replayed exactly). Not pushed to GitHub yet.
+
+**Static bound (2.2), MiB, from the week-1 task graphs** (`Qwen3-0.6B_110526/tables/static_bound_all.csv`):
+
+| model | T | cudaMalloc of intermediates | used | peak live | pooled |
+|---|---|---|---|---|---|
+| Qwen3-0.6B | 8 / 64 / 512 | 2.76 / 22.07 / 176.53 | 2.65 / 21.18 / 169.47 | 2.36 / 18.88 / 151.0 | 2.37 / 18.93 / 151.47 |
+| Qwen3-1.7B | 8 / 64 / 512 | 3.01 / 24.07 / 192.53 | 2.85 / 22.81 / 182.47 | 2.38 / 19.0 / 152.0 | 2.38 / 19.06 / 152.47 |
+| Qwen3-8B | 8 / 64 / 512 | 3.63 / 29.07 / 232.59 | 3.32 / 26.56 / 212.47 | 2.41 / 19.25 / 154.0 | 2.41 / 19.31 / 154.47 |
+
+`argmax_in` (150 MiB at T=512) sets the peak in every model, so the planner (3.6) alone saves little; the last-token
+gather (3.4) is what moves this number. Pooling whole buffers reaches the per-value bound in every run.
+
+**Where the GPU memory goes** (`w2_r1/memory_phases.json`, one request, 16 pages of 4096 tokens):
+
+| model | model + KV pool loaded | weights attached/reordered | MPK's own cudaMalloc | total |
+|---|---|---|---|---|
+| Qwen3-0.6B | 8.49 GiB | 0.30 | 0.56 | 9.80 |
+| Qwen3-1.7B | 11.44 | 0.60 | 1.77 | 14.24 |
+| Qwen3-8B | 25.49 | 1.18 | 8.46 | 35.57 |
+
+MPK's own allocations are dominated by the reordered weight copies (8.4 GiB on 8B; week-1 table), not intermediates.
+
+**KV under BurstGPT, real kernel** (`w2_burst_typ_R*/kv_summary.json`; 25 of the typical window's 45 requests fit in
+512 tokens; all queued at t=0; live tokens from the step simulator, which matches the real log's step count to
+within one step):
+
+| run | steps | max pages live | live tokens / allocated | allocated / pool (mean) |
+|---|---|---|---|---|
+| R=1, 4096-token pages | 2,664 | 1 | 5.3% | 6.2% |
+| R=2 | 1,593 | 2 | 5.3% | 10.7% |
+| R=4 | 1,204 | 4 | 5.2% | 14.7% |
+| R=8 | 1,201 | 5 | 5.2% | 14.8% |
+| R=8, 256-token pages | 1,201 | 8 | 59% | 1.3% |
+| R=8, 128-token pages | 1,201 | 12 | 76% | 1.0% |
+| peak window, first 256 requests, R=8 | 8,296 | 3 | 3.9% | 7.1% |
+
+With 4096-token pages and requests of at most 512 tokens, 95% of every allocated page is never written; 128-token
+pages (the smallest MPK accepts: pages must be a multiple of the 128-token KV tile; 64 is rejected) cut allocated
+KV by about 15x at no step-time cost (6.82 ms per token in all three runs). Going from 4 to 8 slots changes nothing
+because 8 tokens per step, not slots, limit concurrency (the A100 attention task caps T near 48). Same steps and
+pages for 1.7B and 8B (`Qwen3-{1.7B,8B}_110526/tables/w2_burst_typ_R8`).
+
+**Profiles of whole runs** (`w2_*_prof*`, decoded by `python -m limo.trace run`): every task with its task index and
+iteration; scheduler passes equal the KV log's passes exactly (806 and 806), so KV events get timestamps by the join
+and fork commit 2.5.4 is not needed. Profiler overhead at one request: +3.2% (0.6B, 1.479 to 1.526 ms per token),
++2.5% (1.7B), +1.3% (8B). Median step 3.08 ms, `prepare_next_batch` 15 us (0.6B, R=8). The two 16-request R=8
+profiles filled their 16M-entry buffer at about 90% of the run (`profile_meta.json`, `buffer_full`); use 20M next time.
+Per-task CSVs (up to 470 MB) are in `traces/<run>/tasks.csv`, not in git.
+
+**Figures**: `figures/week2/` (2.3 graphs and lifetime chart from `week2_graphs.py`; `.dot` files need `dot` to
+render, which Perlmutter lacks; KV and memory figures from `week2_figures.py`).
+
+**Left for week 3**: per-layer live-vs-allocated timelines (join `tasks.csv` task indices to `values.csv` from
+`limo.tgraph`, all pieces exist); push the fork branch; vLLM-style KV pool sizing from the static bound (3.5) and
+a 128-token page default; the tied-embedding fix (3.7).
 
 ## 1. What week 1 left undone
 
@@ -57,8 +135,8 @@ What the JSON holds (from `src/kernel/runtime.cc`, the `json_task` block):
   950 = fp32, 965 = int64; table in MPK's `scripts/parse_task_graph.py`), `dims`, `strides`.
 - `all_events[i]`: `event_type`, `num_triggers`, `first_task_id`, `last_task_id`.
 - `first_tasks`: the task ids launched at the start of each step.
-- runtime task IDs carry iteration in the high 32 bits; event IDs carry owner/tag fields above the
-  low 32-bit index. Preserve raw IDs and use the full invalid sentinels from `runtime_header.h`.
+- event and task ids carry the GPU id in the high 32 bits; the index is `id & 0xffffffff` (MPK's
+  `display_task_graph.py` does this). The invalid id is `0xfffffffe` in the low bits.
 
 Build in this order:
 1. **Decode** tasks and events into dataclasses; map type numbers to names from `runtime_header.h` the way
@@ -95,7 +173,7 @@ T=8 (`experiments/Qwen3-0.6B_110226/tables/mpk_8tok/tgraph_summary.json`); 14,31
   `sum of cudaMalloc | peak live | pooled`, per model and T, from the existing 9 task graphs. No GPU.
 - Exclude weights, KV views, shuffled copies and the five dead buffers from the pool; list them separately.
 
-### 2.3 Visualizations: `scripts/figure-gen/week2_graphs.py` writing DOT into experiment `graphs/` and PDF/PNG into `figures/week2/`
+### 2.3 Visualizations: `scripts/figure-gen/week2_graphs.py` writing `.dot` and `.pdf` into `figures/week2/`
 
 Graphviz is the right tool for the operator graph and a collapsed task graph; use matplotlib for lifetimes.
 - **Operator graph** from `annotated_edges.csv` + `tensors.csv`: 229 nodes (293 for 8B), nodes colored by

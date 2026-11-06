@@ -1,7 +1,30 @@
-# CPU memory analysis
+Our Python package. Task-graph parsing, buffer lifetimes, memory plan (pool offsets), generated-CUDA rewrite, trace parsing, and verification. No GPU needed for anything except verify.
+
+Pure Python 3.8+ with numpy; never imports torch or mirage (MPK's enums are read from `mirage/include/.../runtime_header.h`,
+or `$MIRAGE_HOME`). Run from the repo root; tests in `tests/` use hand-built graphs (`pytest tests/`).
+
+| Module | Input → output |
+|---|---|
+| `tgraph.py` (`python -m limo.tgraph <tgraph_dir> --out <tables_dir> [--check tgraph_summary.json]`) | `task_graph_rank0.json` + `test_rank0.cu` → `graph.json` (counts, DAG checks against MPK's event walk, byte-range check against each `cudaMalloc`, value counts and flags), `values.csv` (one row per value = tensor version: byte range, writer and reader tasks, ASAP levels). `TaskGraph` exposes tasks, events, levels and reachability bitsets for the other modules |
+| `lifetimes.py` (`python -m limo.lifetimes <tgraph_dir> --out <tables_dir>`) | → `lifetimes.csv` (interval and pool offsets per value), `lifetimes_summary.json` (sum of `cudaMalloc`, peak live bytes under the ASAP order, greedy pooled size per value and per whole buffer, the per-buffer plan `{name: {pool, offset}}`, excluded tensors) |
+| `trace.py` (`python -m limo.trace profile\|kv\|run ...`) | whole-run profiler buffers and KV page logs → per-task, per-step and per-request tables (see its header; week2.md 2.4) |
+| `lifetimes.py --table <out.csv> <lifetimes_summary.json>...` | one row per run: the week-2 static-bound table |
+
+Rules followed (PLANNING 3.6): plan at buffer level for the rewrite, value level as the lower bound; two items share
+bytes only if every access of one reaches every access of the other in the task DAG; weights, KV views, shuffled
+weight copies, rotary tables, token io and dead buffers are never pooled and are listed separately.
+
+## Exact range memory analysis (`limo.memory`)
+
+The existing `limo.tgraph` / `limo.lifetimes` commands and `week2_graphs.py` keep their original APIs
+and table formats for the week-2 report and trace consumers. The independent exact-range analysis lives
+under `limo.memory`; its figure entrypoint is `memory_graphs.py`. Batch runs write its tables into
+`tables/<run>/memory/` so neither pipeline overwrites the other's `graph.json`, `values.csv`, or
+`lifetimes.csv`. The normal runner executes both pipelines; `--memory-only` executes only `limo.memory`.
+Previously committed exact-range tables directly under `tables/<run>/` remain readable by the comparison
+and summary commands. Point `memory_graphs.py` at whichever directory contains those exact-range tables.
 
 `limo` reads MPK artifacts; it never imports Mirage, Torch, or CUDA. Python 3.8+ is required.
-The system `python3` on this machine is older; select the configured environment or Python 3.11 explicitly.
 Matplotlib 3.5+ is needed only for figures. Graphviz's `dot` executable is optional.
 
 ## Run one graph
@@ -9,8 +32,8 @@ Matplotlib 3.5+ is needed only for figures. Graphviz's `dot` executable is optio
 From the repository root:
 
 ```bash
-python -m limo.tgraph RAW_RUN OUT_TABLES --mirage-root MIRAGE_SOURCE
-python -m limo.lifetimes RAW_RUN OUT_TABLES --mirage-root MIRAGE_SOURCE
+python -m limo.memory.tgraph RAW_RUN OUT_TABLES --mirage-root MIRAGE_SOURCE
+python -m limo.memory.lifetimes RAW_RUN OUT_TABLES --mirage-root MIRAGE_SOURCE
 ```
 
 The lifetime command also produces graph/value outputs; running the parser separately is optional.
@@ -30,7 +53,7 @@ initialized. Never write generated outputs into the shared checkout.
 
 ## Run the nine existing configurations
 
-The existing root entrypoint accepts the analysis runner's new options; `project.sh` itself is unchanged:
+The root entrypoint accepts the analysis runner's options:
 
 ```bash
 LIMO_PYTHON=/usr/bin/python3.11 ./project.sh analyze --memory-only \
@@ -97,8 +120,8 @@ produce large files; regenerate them. Commit compact summaries, live curves and 
 ## Figures
 
 ```bash
-python scripts/figure-gen/week2_graphs.py \
-  experiments/Qwen3-0.6B_110226/tables/mpk_8tok figures/week2/Qwen3-0.6B/mpk_8tok \
+python scripts/figure-gen/memory_graphs.py \
+  experiments/Qwen3-0.6B_110226/tables/mpk_8tok/memory figures/week2/Qwen3-0.6B/mpk_8tok \
   --dot-dir experiments/Qwen3-0.6B_110226/graphs/mpk_8tok \
   --task-ids 2 3 4 5 6 7 8 9 10 11 --render-dot
 ```

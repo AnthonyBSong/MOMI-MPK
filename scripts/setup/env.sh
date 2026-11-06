@@ -14,6 +14,19 @@ export LIMO_ROOT
 export LIMO_SHARED="${LIMO_SHARED:-/global/cfs/cdirs/m4999/team16}"
 export LIMO_ENV="${LIMO_ENV:-$SCRATCH/limo/envs/mpk}"
 export HF_HOME="${HF_HOME:-$LIMO_SHARED/hf_cache}"
+# Baseline systems (vLLM, SGLang) pin their own torch, so each has its own env (create_baseline_envs.sh).
+export LIMO_ENV_VLLM="${LIMO_ENV_VLLM:-$SCRATCH/limo/envs/vllm}"
+export LIMO_ENV_SGLANG="${LIMO_ENV_SGLANG:-$SCRATCH/limo/envs/sglang}"
+export TORCHINDUCTOR_CACHE_DIR="${TORCHINDUCTOR_CACHE_DIR:-$SCRATCH/limo/inductor_cache}"
+# Compile and kernel caches on $SCRATCH: on compute nodes, home and CFS do not support file locks
+# (flock fails with error 524), which FlashInfer's JIT cache and others take (measured 2026-11-04).
+export XDG_CACHE_HOME="${XDG_CACHE_HOME:-$SCRATCH/limo/cache}"
+export FLASHINFER_WORKSPACE_BASE="${FLASHINFER_WORKSPACE_BASE:-$SCRATCH/limo}"
+export VLLM_CACHE_ROOT="${VLLM_CACHE_ROOT:-$SCRATCH/limo/cache/vllm}"
+export TRITON_CACHE_DIR="${TRITON_CACHE_DIR:-$SCRATCH/limo/cache/triton}"
+export SGLANG_JIT_CACHE_DIR="${SGLANG_JIT_CACHE_DIR:-$XDG_CACHE_HOME/sglang/jit}"  # SGLang ignores XDG here
+export SGLANG_CACHE_DIR="${SGLANG_CACHE_DIR:-$XDG_CACHE_HOME/sglang}"
+export TVM_FFI_CACHE_DIR="${TVM_FFI_CACHE_DIR:-$XDG_CACHE_HOME/tvm-ffi}"
 export MIRAGE_HOME="$LIMO_ROOT/mirage"
 
 _limo_opts=$-

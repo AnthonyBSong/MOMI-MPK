@@ -1,197 +1,201 @@
-"""Versioned lifetimes and verified analytical pools. Python >= 3.8, CPU only.
+"""Buffer lifetimes and the static bound: sum of cudaMalloc | peak live | pooled (week2.md 2.2, PLANNING 3.1/3.6).
 
-python -m limo.lifetimes RUN_DIR OUT_DIR --mirage-root MIRAGE_DIR
+Requires: Python 3.8+, numpy; no GPU, no torch/mirage import. Usage:
+    python -m limo.lifetimes <tgraph_dir> --out <tables_dir>            # one run -> lifetimes.csv, lifetimes_summary.json
+    python -m limo.lifetimes --table <out.csv> <lifetimes_summary.json>...  # many runs -> one table
+
+Values come from limo.tgraph (one per tensor version). Interval = ASAP level of the first writer to the last
+writer or reader. Peak live = max over ASAP levels of the bytes of live values. Pooled = greedy first fit by
+size (Pisarchyk & Lee), 256 B alignment, where two items may share bytes only if every access of one reaches
+every access of the other in the task DAG (Lamprou et al.; reachability bitsets from limo.tgraph), never from
+the level order alone. Two granularities:
+  * pooled_value_bytes: each value placed separately (needs per-version addresses, the lower bound for a planner);
+  * pooled_buffer_bytes: each MPK buffer placed whole, the plan a cudaMalloc rewrite can apply (PLANNING 3.6).
+Only used MPK intermediates are pooled; weights, KV cache, rotary tables, token io (torch tensors), shuffled
+weight copies and dead buffers are listed separately. Runtime metadata and the profiler buffer are allocated by
+the runtime, not in test_rank0.cu, and never appear in the task graph.
 """
+import argparse
+import collections
 import csv
 import json
-from collections import defaultdict
-from dataclasses import dataclass
-from pathlib import Path
+import os
+import re
 
-from .tgraph import (GraphError, analysis_kind, compact_spans, load_graph,
-                     parser, write_graph, write_json)
+from limo.tgraph import TaskGraph, classify
 
-ALIGNMENT = 256
+ALIGN = 256
 
 
-def align(n):
-    return (n + ALIGNMENT - 1) // ALIGNMENT * ALIGNMENT
+def align(n, a=ALIGN):
+    return (n + a - 1) // a * a
 
 
-@dataclass
-class LifetimeAnalysis:
-    graph: object
-    intervals: list
-    live_bytes: list
-    offsets: dict
-    conflicts: dict
-    summary: dict
+class Item:
+    """Something to place in the pool: a value or a whole buffer, with its accesses and level interval."""
+
+    def __init__(self, name, size, tasks, g):
+        self.name, self.size, self.tasks = name, size, sorted(set(tasks))
+        self.lo = min(g.level[t] for t in self.tasks)
+        self.hi = max(g.level[t] for t in self.tasks)
+        self.mask = sum(1 << t for t in self.tasks)
+        self.common = g.common_desc(self.tasks)  # tasks reached by every access
+        self.offset = None
+
+    def before(self, other):
+        return self.hi < other.lo and other.mask & ~self.common == 0
 
 
-def _access_masks(g, values):
-    # Values sharing a producer must have the SAME ordering direction relative
-    # to any other value. Union their readers to prove the identical condition
-    # without materializing a large bitset for every tiled row.
-    by_producers = defaultdict(set)
-    for value in values:
-        by_producers[value.producers].update(value.accesses)
-    signatures = sorted(tuple(sorted(tasks)) for tasks in by_producers.values())
-    result = []
-    all_tasks = (1 << len(g.tasks)) - 1
-    for tasks in signatures:
-        mask = 0
-        after = all_tasks
-        for t in tasks:
-            mask |= 1 << t
-            after &= g.descendants[t]
-        result.append((mask, after))
-    return result
+def may_share(a, b):
+    return a.before(b) or b.before(a)
 
 
-def may_overlap(a_masks, b_masks):
-    """A proof must order every access, in one direction, for EACH value pair."""
-    return any(not ((a & after_b) == a or (b & after_a) == b)
-               for a, after_a in a_masks for b, after_b in b_masks)
-
-
-def verify_pool(g, offsets, conflicts):
-    for name, offset in offsets.items():
-        if offset < 0 or offset % ALIGNMENT:
-            raise GraphError('Unaligned pool offset for %s' % name)
-    names = sorted(offsets)
-    for i, a in enumerate(names):
-        for b in names[i + 1:]:
-            overlaps = (offsets[a] < offsets[b] + g.allocations[b]
-                        and offsets[b] < offsets[a] + g.allocations[a])
-            if overlaps and b in conflicts[a]:
-                raise GraphError('Unsafe pool overlap: %s / %s' % (a, b))
-    return True
-
-
-def analyze_lifetimes(graph):
-    g = graph
-    intervals, by_tensor = [], defaultdict(list)
-    for v in g.values:
-        if v.classification != 'intermediate' or v.status != 'ok':
-            continue
-        start = min(g.levels[t] for t in v.producers)
-        end = max(g.levels[t] for t in v.accesses)
-        intervals.append({'value': v, 'start_level': start, 'end_level': end})
-        by_tensor[v.tensor].append(v)
-    # Disjoint partitions can overlap their OWN versions at an in-place task.
-    # Count that storage once via a per-partition reference count.
-    changes = defaultdict(list)
-    sizes = {}
-    for interval in intervals:
-        v = interval['value']
-        sizes[v.partition] = v.nbytes
-        changes[interval['start_level']].append((v.partition, 1))
-        changes[interval['end_level'] + 1].append((v.partition, -1))
-    refs, total = defaultdict(int), 0
-    live = []
-    for level in range(max(g.levels, default=0) + 1):
-        for part, delta in changes[level]:
-            old = refs[part]
-            refs[part] += delta
-            if old == 0 and refs[part] > 0:
-                total += sizes[part]
-            elif old > 0 and refs[part] == 0:
-                total -= sizes[part]
-        live.append(total)
-    eligible = sorted(by_tensor)
-    masks = {name: _access_masks(g, by_tensor[name]) for name in eligible}
-    # If one task accesses both bases they may never alias in v1.
-    base_masks = {name: 0 for name in eligible}
-    for name in eligible:
-        for mask, _ in masks[name]:
-            base_masks[name] |= mask
-    conflicts = {name: set() for name in eligible}
-    for i, a in enumerate(eligible):
-        for b in eligible[i + 1:]:
-            if base_masks[a] & base_masks[b] or may_overlap(masks[a], masks[b]):
-                conflicts[a].add(b)
-                conflicts[b].add(a)
-    offsets = {}
-    for name in sorted(eligible, key=lambda name: (-g.allocations[name], name)):
-        forbidden = sorted((offsets[other], offsets[other] + g.allocations[other])
-                           for other in offsets if other in conflicts[name])
-        offset = 0
-        for start, end in forbidden:
-            if offset + g.allocations[name] <= start:
+def first_fit(items):
+    """Greedy by size: largest first, lowest aligned offset not overlapping any conflicting placed item."""
+    placed = []
+    for it in sorted(items, key=lambda i: (-i.size, i.lo, i.name)):
+        busy = sorted((p.offset, p.offset + p.size) for p in placed if not may_share(it, p))
+        off = 0
+        for a, b in busy:
+            if off + it.size <= a:
                 break
-            if offset < end:
-                offset = align(end)
-        offsets[name] = offset
-    verify_pool(g, offsets, conflicts)
-    excluded = []
-    for name, size in sorted(g.allocations.items()):
-        if name in offsets:
-            continue
-        category = g.category(name)
-        reason = ('unresolved_accesses' if name in g.unresolved else
-                  'unused' if category == 'intermediate' else category)
-        excluded.append({'tensor': name, 'bytes': size, 'reason': reason})
-    peak = max(live, default=0)
+            off = max(off, align(b))
+        it.offset = off
+        placed.append(it)
+    return max((i.offset + i.size for i in items), default=0)
+
+
+def verify(items):
+    """Static check of a plan: items whose byte ranges intersect must be ordered in the DAG."""
+    bad = [(a.name, b.name) for i, a in enumerate(items) for b in items[i + 1:]
+           if a.offset < b.offset + b.size and b.offset < a.offset + a.size and not may_share(a, b)]
+    return bad
+
+
+def analyze(g, vals, run_dir=None):
+    used = {x.tensor for t in g.tasks for x in t.inputs + t.outputs}
+    pooled_vals = [v for v in vals if classify(v.tensor, g.mallocs, v.tensor in used) == "intermediate"]
+    nlev = max(g.level) + 2
+    rows, live = [], [0] * nlev
+    items = []
+    for v in pooled_vals:
+        it = Item(f"{v.tensor}#{v.version}", align(v.end - v.start), v.writers + v.readers, g)
+        it.value, it.bytes = v, v.nbytes
+        items.append(it)
+        live[it.lo] += v.nbytes
+        live[it.hi + 1] -= v.nbytes
+    curve, acc = [], 0
+    for x in live[:-1]:
+        acc += x
+        curve.append(acc)
+    peak = max(curve, default=0)
+    peak_level = curve.index(peak) if curve else 0
+    pooled_value = first_fit(items)
+    buffers = collections.defaultdict(list)
+    for it in items:
+        buffers[it.value.tensor].extend(it.tasks)
+    bufs = [Item(n, align(g.mallocs[n]), ts, g) for n, ts in sorted(buffers.items())]
+    pooled_buffer = first_fit(bufs)
+    bad = verify(items) + verify(bufs)
+
+    accessed = collections.Counter()  # torch tensors have no cudaMalloc size: use the highest byte touched
+    for t in g.tasks:
+        for x in t.inputs + t.outputs:
+            accessed[x.tensor] = max(accessed[x.tensor], x.end)
+    excluded = collections.defaultdict(dict)
+    for n in sorted(used | set(g.mallocs)):
+        c = classify(n, g.mallocs, n in used)
+        if c != "intermediate":
+            excluded[c][n] = g.mallocs.get(n, accessed[n])
+    malloc_inter = {n: s for n, s in g.mallocs.items() if classify(n, g.mallocs, n in used) in ("intermediate", "dead")}
+    emb = next((t for t in g.tasks if t.name == "EMBEDDING"), None)
+    path = os.path.abspath(run_dir) if run_dir else ""
+    m = re.match(r"(.+)_\d{6}$", os.path.basename(os.path.dirname(os.path.dirname(path)))) if path else None
     summary = {
-        'schema_version': 1,
-        'status': 'partial' if g.unresolved else 'ok',
-        'analysis_kind': analysis_kind(g),
-        'total_intermediate_allocation_bytes': sum(s for n, s in g.allocations.items() if g.category(n) == 'intermediate'),
-        'eligible_allocation_bytes': sum(g.allocations[n] for n in eligible),
-        'asap_peak_live_bytes': peak,
-        'asap_peak_level': live.index(peak) if live else None,
-        'asap_peak_label': 'peak live bytes under an ASAP level schedule (resolved intermediate storage only)',
-        'asap_peak_is_runtime_bound': False,
-        'greedy_pool_bytes': align(max((offsets[n] + g.allocations[n] for n in offsets), default=0)),
-        'alignment_bytes': ALIGNMENT,
-        'pool_verified': True,
-        'num_intermediate_values': len(intervals),
-        'num_pool_allocations': len(offsets),
-        'excluded_allocations': excluded,
-        'unresolved_tensors': sorted(g.unresolved),
-        'diagnostic_count': len(g.diagnostics),
-        'sources': g.sources,
+        "model": m.group(1) if m else None,
+        "run": os.path.basename(path) if path else None,
+        "source": path,
+        "T_batched_tokens": emb.outputs[0].dims[0] if emb and emb.outputs else None,
+        "num_tasks": len(g.tasks),
+        "num_levels": nlev - 1,
+        "num_pooled_values": len(items),
+        "num_pooled_buffers": len(bufs),
+        "sum_cudaMalloc_intermediate_bytes": sum(malloc_inter.values()),
+        "sum_cudaMalloc_used_intermediate_bytes": sum(g.mallocs[n] for n in buffers),
+        "peak_live_bytes": peak,
+        "peak_level": peak_level,
+        "live_at_peak": sorted((it.name for it in items if it.lo <= peak_level <= it.hi)),
+        "pooled_value_bytes": pooled_value,
+        "pooled_buffer_bytes": pooled_buffer,
+        "buffer_plan": {b.name: {"pool": 0, "offset": b.offset, "bytes": g.mallocs[b.name]} for b in bufs},
+        "plan_verify_conflicts": bad,
+        # torch tensors: highest byte touched from the base (no cudaMalloc size); KV views are strided windows
+        # into one shared page pool, so their spans overlap and are not summed
+        "excluded_bytes": {c: sum(d.values()) for c, d in excluded.items() if c != "kv_cache"},
+        "excluded": {c: d for c, d in excluded.items() if c != "weight"},
+        "excluded_weight_count": len(excluded.get("weight", {})),
+        "live_bytes_by_level": curve,
     }
-    return LifetimeAnalysis(g, intervals, live, offsets, conflicts, summary)
+    for it in items:
+        v = it.value
+        rows.append([v.tensor, v.version, v.start, v.end, it.bytes, it.size, it.lo, it.hi,
+                     len(v.writers), len(v.readers), it.offset, summary["buffer_plan"][v.tensor]["offset"],
+                     ";".join(sorted(v.flags))])
+    return summary, rows
 
 
-def write_analysis(result, out_dir):
-    out_dir = Path(out_dir)
-    write_graph(result.graph, out_dir)
-    write_json(out_dir / 'memory_summary.json', result.summary)
-    write_json(out_dir / 'pool_plan.json', {
-        'schema_version': 1, 'analysis_only': True, 'alignment_bytes': ALIGNMENT,
-        'pool_bytes': result.summary['greedy_pool_bytes'], 'verified': True,
-        'allocations': {name: {'offset': offset, 'bytes': result.graph.allocations[name]}
-                        for name, offset in sorted(result.offsets.items())},
-        'may_overlap': {name: sorted(others) for name, others in sorted(result.conflicts.items())}})
-    with (out_dir / 'lifetimes.csv').open('w', newline='') as f:
-        w = csv.writer(f, lineterminator='\n')
-        w.writerow(['value_id', 'tensor', 'partition', 'version', 'range_runs', 'bytes',
-                    'writer_tasks', 'reader_tasks', 'start_level', 'end_level'])
-        for row in result.intervals:
-            v = row['value']
-            w.writerow([v.value_id, v.tensor, v.partition, v.version,
-                        json.dumps(compact_spans(v.spans), separators=(',', ':')), v.nbytes,
-                        ' '.join(map(str, v.producers)), ' '.join(map(str, v.consumers)),
-                        row['start_level'], row['end_level']])
-    with (out_dir / 'live_bytes.csv').open('w', newline='') as f:
-        w = csv.writer(f, lineterminator='\n')
-        w.writerow(['topological_level', 'resolved_intermediate_live_bytes'])
-        w.writerows(enumerate(result.live_bytes))
+def write(summary, rows, out):
+    os.makedirs(out, exist_ok=True)
+    with open(os.path.join(out, "lifetimes.csv"), "w", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(["tensor", "version", "start", "end", "bytes", "aligned_span", "level_first", "level_last",
+                    "num_writers", "num_readers", "value_pool_offset", "buffer_pool_offset", "flags"])
+        w.writerows(rows)
+    with open(os.path.join(out, "lifetimes_summary.json"), "w") as f:
+        json.dump(summary, f, indent=2)
+
+
+TABLE_COLS = ["model", "run", "T_batched_tokens", "sum_cudaMalloc_intermediate_bytes",
+              "sum_cudaMalloc_used_intermediate_bytes", "peak_live_bytes", "pooled_value_bytes",
+              "pooled_buffer_bytes", "num_tasks", "num_pooled_values", "source"]
+
+
+ROOT_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+
+
+def table(summaries, out_csv):
+    rows = [(json.load(open(p)), p) for p in summaries]
+    rows.sort(key=lambda r: (r[0]["model"] or "", r[0]["T_batched_tokens"] or 0, r[0]["run"] or ""))
+    with open(out_csv, "w", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(TABLE_COLS + [c.replace("_bytes", "_mib") for c in TABLE_COLS if c.endswith("_bytes")]
+                   + ["summary"])
+        for s, p in rows:
+            w.writerow([s[c] for c in TABLE_COLS] + [round(s[c] / 2**20, 3) for c in TABLE_COLS
+                                                      if c.endswith("_bytes")] + [os.path.relpath(p, ROOT_DIR)])
+    return [s for s, _ in rows]
 
 
 def main():
-    args = parser(__doc__).parse_args()
-    try:
-        g = load_graph(args.run_dir, args.mirage_root, args.guid_map, args.annotated_graph)
-        result = analyze_lifetimes(g)
-        write_analysis(result, args.out_dir)
-    except (GraphError, OSError, KeyError, TypeError, json.JSONDecodeError) as exc:
-        raise SystemExit('Lifetime analysis failed: %s' % exc)
-    print(json.dumps({k: result.summary[k] for k in ('status', 'total_intermediate_allocation_bytes',
-                     'eligible_allocation_bytes', 'asap_peak_live_bytes', 'greedy_pool_bytes')}))
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("inputs", nargs="+", help="<tgraph_dir>, or lifetimes_summary.json files with --table")
+    ap.add_argument("--out", help="tables dir for lifetimes.csv and lifetimes_summary.json")
+    ap.add_argument("--table", help="write one CSV over many lifetimes_summary.json files")
+    args = ap.parse_args()
+    if args.table:
+        table(args.inputs, args.table)
+        print(open(args.table).read())
+        return
+    if not args.out or len(args.inputs) != 1:
+        ap.error("give one <tgraph_dir> and --out")
+    g = TaskGraph.load(args.inputs[0])
+    summary, rows = analyze(g, g.values(), args.inputs[0])
+    write(summary, rows, args.out)
+    print(json.dumps({k: v for k, v in summary.items() if k not in ("live_bytes_by_level", "buffer_plan",
+                                                                    "excluded", "live_at_peak")}, indent=2))
+    if summary["plan_verify_conflicts"]:
+        raise SystemExit(f"plan verify FAILED: {summary['plan_verify_conflicts'][:5]}")
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     main()

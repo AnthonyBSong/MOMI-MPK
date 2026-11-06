@@ -1,0 +1,224 @@
+{
+  "name": "burstgpt_qwen",
+  "description": "Replays of realistic Qwen request mixes from the BurstGPT trace (data/burstgpt/README.md) for the KV cache analysis: every request keeps its BurstGPT prompt and response length and its arrival time; requests longer than 512 tokens in total are dropped; greedy, end-of-sequence ignored. Two slices of file 1: the typical 10-minute window (45 requests) compressed 10 times into 1 minute, and the first minute of the busiest window, at real speed. vLLM and SGLang replay on the GPU (Qwen3-1.7B, the proposal's main model). MPK cannot give each request its own output length, so its KV policy (4096-token pages, 16 pages, 8 requests, 8 tokens per step) is simulated on the CPU for every model, with step times from configs/system/baseline_mpk_protocol.json: a step costs base + per_token x tokens in the step, base + per_token is the measured batch-1 decode step ((128-token run - 1-token run) / 127), and per_token is the extra time per token of the profiled 8-token prefill step from week 1, because batched MPK steps cannot be measured on the A100 (every batch above 1 crashes). mpk_kvlog runs 8 BurstGPT-length prompts on the real MPK kernel with its KV page event log on, and sim_mpk_kvlog simulates the same 8 requests, to check the simulator against MPK. mpk_kvlog_r1 and sim_mpk_kvlog_r1 do the same for the first of those requests alone (245-token prompt, 267 tokens generated), because every MPK batch above 1 crashes on the A100 at upstream 4d09bba, MPK's own batch test included (2026-11-04).",
+  "models": "configs/models/qwen3_dense.json",
+  "common_args": [],
+  "timeout_s": 900,
+  "runs": [
+    {
+      "name": "sim_mpk_typical",
+      "system": "replay_sim",
+      "gpu": false,
+      "args": [
+        "--sample",
+        "data/burstgpt/qwen/window_typical_10min.csv",
+        "--time-scale",
+        "10",
+        "--policy",
+        "mpk"
+      ],
+      "model_args": {
+        "Qwen/Qwen3-0.6B": [
+          "--step-ms-base",
+          "2.026",
+          "--step-ms-per-token",
+          "0.139"
+        ],
+        "Qwen/Qwen3-1.7B": [
+          "--step-ms-base",
+          "3.678",
+          "--step-ms-per-token",
+          "0.143"
+        ],
+        "Qwen/Qwen3-8B": [
+          "--step-ms-base",
+          "12.53",
+          "--step-ms-per-token",
+          "0.269"
+        ]
+      }
+    },
+    {
+      "name": "sim_mpk_peak60",
+      "system": "replay_sim",
+      "gpu": false,
+      "args": [
+        "--sample",
+        "data/burstgpt/qwen/window_peak_10min.csv",
+        "--duration-s",
+        "60",
+        "--policy",
+        "mpk"
+      ],
+      "model_args": {
+        "Qwen/Qwen3-0.6B": [
+          "--step-ms-base",
+          "2.026",
+          "--step-ms-per-token",
+          "0.139"
+        ],
+        "Qwen/Qwen3-1.7B": [
+          "--step-ms-base",
+          "3.678",
+          "--step-ms-per-token",
+          "0.143"
+        ],
+        "Qwen/Qwen3-8B": [
+          "--step-ms-base",
+          "12.53",
+          "--step-ms-per-token",
+          "0.269"
+        ]
+      }
+    },
+    {
+      "name": "sim_mpk_kvlog",
+      "system": "replay_sim",
+      "gpu": false,
+      "args": [
+        "--sample",
+        "data/burstgpt/qwen/kvlog_8.csv",
+        "--policy",
+        "mpk"
+      ],
+      "model_args": {
+        "Qwen/Qwen3-0.6B": [
+          "--step-ms-base",
+          "2.026",
+          "--step-ms-per-token",
+          "0.139"
+        ],
+        "Qwen/Qwen3-1.7B": [
+          "--step-ms-base",
+          "3.678",
+          "--step-ms-per-token",
+          "0.143"
+        ],
+        "Qwen/Qwen3-8B": [
+          "--step-ms-base",
+          "12.53",
+          "--step-ms-per-token",
+          "0.269"
+        ]
+      }
+    },
+    {
+      "name": "sim_mpk_kvlog_r1",
+      "system": "replay_sim",
+      "gpu": false,
+      "models": [
+        "Qwen/Qwen3-1.7B"
+      ],
+      "args": [
+        "--sample",
+        "data/burstgpt/qwen/kvlog_1.csv",
+        "--policy",
+        "mpk",
+        "--max-running",
+        "1"
+      ],
+      "model_args": {
+        "Qwen/Qwen3-1.7B": [
+          "--step-ms-base",
+          "3.678",
+          "--step-ms-per-token",
+          "0.143"
+        ]
+      }
+    },
+    {
+      "name": "replay_vllm_typical",
+      "system": "replay_vllm",
+      "models": [
+        "Qwen/Qwen3-1.7B"
+      ],
+      "args": [
+        "--sample",
+        "data/burstgpt/qwen/window_typical_10min.csv",
+        "--time-scale",
+        "10"
+      ]
+    },
+    {
+      "name": "replay_vllm_peak60",
+      "system": "replay_vllm",
+      "models": [
+        "Qwen/Qwen3-1.7B"
+      ],
+      "args": [
+        "--sample",
+        "data/burstgpt/qwen/window_peak_10min.csv",
+        "--duration-s",
+        "60"
+      ]
+    },
+    {
+      "name": "replay_sglang_typical",
+      "system": "replay_sglang",
+      "models": [
+        "Qwen/Qwen3-1.7B"
+      ],
+      "args": [
+        "--sample",
+        "data/burstgpt/qwen/window_typical_10min.csv",
+        "--time-scale",
+        "10"
+      ]
+    },
+    {
+      "name": "replay_sglang_peak60",
+      "system": "replay_sglang",
+      "models": [
+        "Qwen/Qwen3-1.7B"
+      ],
+      "args": [
+        "--sample",
+        "data/burstgpt/qwen/window_peak_10min.csv",
+        "--duration-s",
+        "60"
+      ]
+    },
+    {
+      "name": "mpk_kvlog",
+      "system": "mpk_demo",
+      "models": [
+        "Qwen/Qwen3-1.7B"
+      ],
+      "args": [
+        "--use-mirage",
+        "--ignore-eos",
+        "--max-num-batched-tokens",
+        "8",
+        "--max-num-batched-requests",
+        "8",
+        "--max-seq-length",
+        "512",
+        "--prompt-lengths",
+        "245,72,63,63,63,60,67,65",
+        "--kv-event-log",
+        "{tables}/kv_events.csv"
+      ]
+    },
+    {
+      "name": "mpk_kvlog_r1",
+      "system": "mpk_demo",
+      "models": [
+        "Qwen/Qwen3-1.7B"
+      ],
+      "args": [
+        "--use-mirage",
+        "--ignore-eos",
+        "--max-num-batched-tokens",
+        "8",
+        "--max-num-batched-requests",
+        "1",
+        "--max-seq-length",
+        "512",
+        "--prompt-lengths",
+        "245",
+        "--kv-event-log",
+        "{tables}/kv_events.csv"
+      ]
+    }
+  ]
+}

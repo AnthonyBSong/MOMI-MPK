@@ -2,15 +2,16 @@
 import csv
 import json
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
 
 import pytest
 
-from limo.tgraph import (EVENT_INVALID_ID, GraphError, compact_spans, event_id_parts,
+from limo.memory.tgraph import (EVENT_INVALID_ID, GraphError, compact_spans, event_id_parts,
                          load_graph, strided_spans, task_id_parts, write_graph)
-from limo.lifetimes import analyze_lifetimes, verify_pool, write_analysis
+from limo.memory.lifetimes import analyze_lifetimes, verify_pool, write_analysis
 
 
 def io(name, offset=0, dims=(4,), strides=(1,), dtype=941):
@@ -229,7 +230,7 @@ def test_external_source_and_deterministic_outputs(make_graph, tmp_path):
     write_analysis(analyze_lifetimes(load(case)), out)
     assert first == {p.name: p.read_bytes() for p in out.iterdir()}
     assert len(list(csv.DictReader((out / 'values.csv').open()))) == 2
-    subprocess.check_call([sys.executable, '-m', 'limo.tgraph', str(case[0]), str(out),
+    subprocess.check_call([sys.executable, '-m', 'limo.memory.tgraph', str(case[0]), str(out),
                            '--mirage-root', str(case[1])])
 
 
@@ -270,11 +271,12 @@ def test_batch_missing_inputs_and_invalid_graph(make_graph, tmp_path):
     data['all_tasks'][2]['inputs'][0]['offset'] = 99
     (target / 'task_graph_rank0.json').write_text(json.dumps(data))
     assert analyze_experiment(raw, out, mirage, runs=['mpk_8tok']) == {'mpk_8tok': 'error'}
-    summary = json.loads((out / 'tables/mpk_8tok/memory_summary.json').read_text())
+    summary = json.loads((out / 'tables/mpk_8tok/memory/memory_summary.json').read_text())
     assert 'Out-of-bounds' in summary['reason']
 
 
-def test_summary_columns_are_backward_compatible(tmp_path):
+@pytest.mark.parametrize('summary_path', ['memory_summary.json', 'memory/memory_summary.json'])
+def test_summary_columns_are_backward_compatible(tmp_path, summary_path):
     exp = tmp_path / 'Qwen3-test'
     table = exp / 'tables/old'
     table.mkdir(parents=True)
@@ -285,11 +287,30 @@ def test_summary_columns_are_backward_compatible(tmp_path):
     row = list(csv.DictReader((exp / 'tables/summary.csv').open()))[0]
     assert row['tokens_per_step'] == '8' and row['mode'] == 'mpk'
     assert row['memory_analysis_status'] == 'unavailable'
-    (table / 'memory_summary.json').write_text(json.dumps({'status': 'ok', 'asap_peak_live_bytes': 16,
-                                                         'greedy_pool_bytes': 256}))
+    summary = table / summary_path
+    summary.parent.mkdir(exist_ok=True)
+    summary.write_text(json.dumps({'status': 'ok', 'asap_peak_live_bytes': 16, 'greedy_pool_bytes': 256}))
+    if summary_path.startswith('memory/'):
+        (table / 'memory_summary.json').write_text(json.dumps({'status': 'error', 'asap_peak_live_bytes': 99}))
     subprocess.check_call([sys.executable, str(script), str(exp), str(exp / 'tables')])
     row = list(csv.DictReader((exp / 'tables/summary.csv').open()))[0]
     assert row['memory_analysis_status'] == 'ok' and row['asap_peak_live_bytes'] == '16'
+
+
+@pytest.mark.parametrize('summary_path', ['memory_summary.json', 'memory/memory_summary.json'])
+def test_comparison_reads_both_summary_locations(tmp_path, summary_path):
+    summary = tmp_path / 'Qwen3-test/tables/mpk_8tok' / summary_path
+    summary.parent.mkdir(parents=True)
+    summary.write_text(json.dumps({'status': 'ok', 'asap_peak_live_bytes': 16, 'greedy_pool_bytes': 256}))
+    if summary_path.startswith('memory/'):
+        (summary.parent.parent / 'memory_summary.json').write_text(json.dumps({'status': 'error'}))
+    output = tmp_path / 'comparison'
+    script = Path(__file__).resolve().parents[1] / 'scripts/analysis/compare_memory.py'
+    subprocess.check_call([sys.executable, str(script), str(tmp_path), str(output)])
+    row = list(csv.DictReader((output / 'memory_comparison.csv').open()))[0]
+    assert row['status'] == 'ok' and row['asap_peak_live_bytes'] == '16'
+    sources = json.loads((output / 'comparison_sources.json').read_text())['inputs']
+    assert sources[0]['path'] == str(summary.resolve())
 
 
 def test_read_only_raw_annotation_option(make_graph, tmp_path):
@@ -304,8 +325,13 @@ def test_read_only_raw_annotation_option(make_graph, tmp_path):
     assert (tmp_path / 'tables/annotated_edges.csv').exists()
 
 
-def test_shell_memory_only_writes_locally(make_graph, tmp_path):
+@pytest.mark.parametrize('memory_only', [True, False])
+def test_shell_analysis_writes_locally(make_graph, tmp_path, memory_only):
     run, mirage = make_graph([{'outputs': [io('x')]}], {'x': 8})
+    graph_file = run / 'task_graph_rank0.json'
+    raw = json.loads(graph_file.read_text())
+    raw['first_tasks'] = [2]
+    graph_file.write_text(json.dumps(raw))
     raw_root = tmp_path / 'raw'
     source = raw_root / 'Qwen3-test/tgraphs/mpk_8tok'
     source.mkdir(parents=True)
@@ -316,18 +342,35 @@ def test_shell_memory_only_writes_locally(make_graph, tmp_path):
     table = output / 'tables/mpk_8tok'
     table.mkdir(parents=True)
     (table / 'run.json').write_text(json.dumps({'command': 'python demo --use-mirage', 'exit_code': 0}))
-    env = {**os.environ, 'LIMO_PYTHON': sys.executable}
+    original = {name: b'report tables\n' for name in ('graph.json', 'values.csv', 'lifetimes.csv')}
+    for name, data in original.items():
+        (table / name).write_bytes(data)
+    env = {**os.environ, 'LIMO_PYTHON': Path(sys.executable).as_posix()}
+    if not memory_only:
+        # Stub only Perlmutter's module loader; run both real CPU analysis pipelines.
+        startup = tmp_path / 'bash_env.sh'
+        startup.write_text('module() { :; }\n')
+        env.update(BASH_ENV=startup.as_posix(), SCRATCH=tmp_path.as_posix(),
+                   CRAY_CUDATOOLKIT_DIR=tmp_path.as_posix(), LIMO_ENV=(tmp_path / 'no-conda').as_posix())
     script = Path(__file__).resolve().parents[1] / 'scripts/analysis/analyze_experiment.sh'
-    subprocess.check_call(['bash', str(script), '--memory-only', '--raw-root', str(raw_root),
-                           '--mirage-root', str(mirage), str(output)], env=env, cwd=tmp_path)
+    subprocess.check_call([shutil.which('bash'), script.as_posix(), *(['--memory-only'] if memory_only else []),
+                           '--raw-root', raw_root.as_posix(),
+                           '--mirage-root', mirage.as_posix(), output.as_posix()], env=env, cwd=tmp_path)
     after = {str(p.relative_to(raw_root)): p.read_bytes() for p in raw_root.rglob('*') if p.is_file()}
     assert before == after
-    assert json.loads((table / 'memory_summary.json').read_text())['status'] == 'ok'
+    assert json.loads((table / 'memory/memory_summary.json').read_text())['status'] == 'ok'
     assert (output / 'tables/summary.csv').exists()
+    if memory_only:
+        assert original == {name: (table / name).read_bytes() for name in original}
+    else:
+        assert json.loads((table / 'graph.json').read_text())['checks']['failures'] == []
+        assert json.loads((table / 'lifetimes_summary.json').read_text())['plan_verify_conflicts'] == []
+        assert 'level_first' in next(csv.reader((table / 'lifetimes.csv').open()))
+        assert 'start_level' in next(csv.reader((table / 'memory/lifetimes.csv').open()))
 
 
 def test_shared_producer_pool_proof_matches_individual_values(make_graph):
-    from limo.lifetimes import _access_masks, may_overlap
+    from limo.memory.lifetimes import _access_masks, may_overlap
     g = load(make_graph([
         {'outputs': [io('a', dims=(2, 2), strides=(2, 1))]},
         {'inputs': [io('a', dims=(2,))]},
@@ -351,7 +394,7 @@ def test_shared_producer_pool_proof_matches_individual_values(make_graph):
 
 
 def test_failed_compile_metadata_uses_recorded_command_and_flags(make_graph, tmp_path):
-    from limo.tgraph import load_metadata
+    from limo.memory.tgraph import load_metadata
     case = make_graph([{'outputs': [io('x')]}], {'x': 8})
     run, mirage = case
     (run / 'kernel_metadata_rank0.json').unlink()
@@ -376,7 +419,7 @@ def test_figure_generation_from_cpu_tables(make_graph, tmp_path):
     run, mirage = make_graph([{'outputs': [io('x')]}, {'inputs': [io('x')]}], {'x': 8}, deps={3: 2})
     tables, figures, dot = tmp_path / 'tables', tmp_path / 'figures', tmp_path / 'graphs'
     write_analysis(analyze_lifetimes(load_graph(run, mirage)), tables)
-    script = Path(__file__).resolve().parents[1] / 'scripts/figure-gen/week2_graphs.py'
+    script = Path(__file__).resolve().parents[1] / 'scripts/figure-gen/memory_graphs.py'
     env = {**os.environ, 'MPLCONFIGDIR': str(tmp_path / 'mpl')}
     subprocess.check_call([sys.executable, str(script), str(tables), str(figures), '--dot-dir', str(dot),
                            '--task-ids', '2', '3', '--render-dot'], env=env)

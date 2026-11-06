@@ -1,0 +1,12 @@
+{
+ "num_slots": 108,
+ "num_workers": 96,
+ "entries": 1282890,
+ "buffer_full": false,
+ "task_ids": true,
+ "tasks": 641376,
+ "scheduling_passes": 69,
+ "span_ms": 156.669696,
+ "run_time_ms": 157.13314819335938,
+ "source": "experiments/Qwen3-0.6B_110526/traces/w2_r1_prof_all/profiler_full.pt"
+}

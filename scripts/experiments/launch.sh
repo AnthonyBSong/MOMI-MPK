@@ -7,7 +7,9 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 WALL="$1"; shift
 CMDS=""
-for c in "$@"; do CMDS+="python $ROOT/scripts/experiments/run_config.py $c; "; done
+DATE_ARG=${LIMO_DATE:+--date $LIMO_DATE}  # LIMO_DATE=MMDDYY files runs under an existing experiment folder
+# --gpu-only: CPU-only runs (KV policy simulations) are run on the login node instead (project.sh burstgpt).
+for c in "$@"; do CMDS+="python $ROOT/scripts/experiments/run_config.py $c $DATE_ARG --gpu-only; "; done
 salloc -A "${LIMO_ACCOUNT:-m4999}" -C "gpu&hbm40g" -q "${LIMO_QOS:-shared_interactive}" \
   -N 1 -G 1 -c 32 -t "$WALL" --job-name=limo \
   srun bash -c "source $ROOT/scripts/setup/env.sh && cd $ROOT && $CMDS"

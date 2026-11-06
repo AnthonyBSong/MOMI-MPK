@@ -2,7 +2,7 @@
   "analysis_kind": "static_only",
   "command": [
     "python",
-    "scripts/figure-gen/week2_graphs.py",
+    "scripts/figure-gen/memory_graphs.py",
     "experiments/Qwen3-0.6B_110226/tables/mpk_512tok",
     "figures/week2/Qwen3-0.6B/mpk_512tok",
     "--dot-dir",

@@ -17,7 +17,9 @@ def main():
     rows, sources = [], []
     for exp in sorted(args.experiments_root.glob('Qwen3-*')):
         for tokens in (8, 64, 512):
-            path = exp / 'tables' / ('mpk_%stok' % tokens) / 'memory_summary.json'
+            path = exp / 'tables' / ('mpk_%stok' % tokens) / 'memory' / 'memory_summary.json'
+            if not path.exists():
+                path = path.parent.parent / 'memory_summary.json'
             data = json.loads(path.read_text()) if path.exists() else {'status': 'unavailable'}
             rows.append({'experiment': exp.name, 'tokens_per_step': tokens,
                          'status': data['status'], 'analysis_kind': data.get('analysis_kind', ''),

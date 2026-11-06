@@ -1,0 +1,4 @@
+run,exit,gpu,mode,tokens_per_step,max_seq_len,split_kv,profiling
+sim_mpk_kvlog,0,,torch,,,False,False
+sim_mpk_peak60,0,,torch,,,False,False
+sim_mpk_typical,0,,torch,,,False,False

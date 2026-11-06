@@ -1,0 +1,19 @@
+{
+  "run": "mpk_8tok_guids",
+  "model": "Qwen/Qwen3-8B",
+  "system": "static_analysis",
+  "command": [
+    "python -m limo.tgraph /global/cfs/cdirs/m4999/team16/Limo/experiments/Qwen3-8B_110226/tgraphs/mpk_8tok_guids --out experiments/Qwen3-8B_110526/tables/mpk_8tok_guids --check experiments/Qwen3-8B_110226/tables/mpk_8tok_guids/tgraph_summary.json",
+    "python -m limo.lifetimes /global/cfs/cdirs/m4999/team16/Limo/experiments/Qwen3-8B_110226/tgraphs/mpk_8tok_guids --out experiments/Qwen3-8B_110526/tables/mpk_8tok_guids"
+  ],
+  "exit_code": 0,
+  "date": "2026-11-05T16:05:19",
+  "host": "login23",
+  "gpu": null,
+  "mirage_commit_of_inputs": "4d09bbadc465b50e9bc014095305c76d804da421",
+  "limo_commit": "e560d0bb002a192ed2f7fd3a32f7ac3f2c876062 (+ uncommitted limo/tgraph.py, limo/lifetimes.py)",
+  "inputs": {
+    "tgraphs": "/global/cfs/cdirs/m4999/team16/Limo/experiments/Qwen3-8B_110226/tgraphs/mpk_8tok_guids",
+    "count_check": "experiments/Qwen3-8B_110226/tables/mpk_8tok_guids/tgraph_summary.json"
+  }
+}

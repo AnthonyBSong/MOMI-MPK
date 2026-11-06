@@ -1,0 +1,20 @@
+{
+  "config": "configs/workloads/week2_memory.json",
+  "run": "w2_burst_typ_R8_page128",
+  "model": "Qwen/Qwen3-0.6B",
+  "system": "mpk_demo",
+  "command": "/pscratch/sd/a/abs343/limo/envs/mpk/bin/python /global/u1/a/abs343/Limo/scripts/experiments/run_measured.py --script /global/u1/a/abs343/Limo/scripts/experiments/qwen3_driver.py --metrics /global/u1/a/abs343/Limo/experiments/Qwen3-0.6B_110526/tables/w2_burst_typ_R8_page128/metrics.json --label 'Qwen3-0.6B w2_burst_typ_R8_page128' --tensor-guids /global/u1/a/abs343/Limo/experiments/Qwen3-0.6B_110526/tables/w2_burst_typ_R8_page128/tensor_guids.json -- --model Qwen/Qwen3-0.6B --use-mirage --ignore-eos --max-seq-length 512 --max-num-batched-tokens 8 --memory-log /global/u1/a/abs343/Limo/experiments/Qwen3-0.6B_110526/tables/w2_burst_typ_R8_page128/memory_phases.json --max-num-batched-requests 8 --requests data/burstgpt/qwen/window_typical_10min.csv --page-size 128 --max-num-pages 512 --kv-event-log /global/u1/a/abs343/Limo/experiments/Qwen3-0.6B_110526/tables/w2_burst_typ_R8_page128/kv_events.csv --save-tokens /global/u1/a/abs343/Limo/experiments/Qwen3-0.6B_110526/tables/w2_burst_typ_R8_page128/output.json --output-dir /global/u1/a/abs343/Limo/experiments/Qwen3-0.6B_110526/tgraphs/w2_burst_typ_R8_page128 --prebuilt-kernel /global/u1/a/abs343/Limo/experiments/Qwen3-0.6B_110526/tgraphs/w2_burst_typ_R8_page128",
+  "env_overrides": {},
+  "exit_code": 0,
+  "wall_time_s": 13.2,
+  "date": "2026-11-05T16:15:34",
+  "host": "nid001284",
+  "slurm_job_id": "60880363",
+  "gpu": "NVIDIA A100-SXM4-40GB",
+  "mirage_commit": "c9b774a096d1d7d5954f76928bca16601c17e850",
+  "limo_commit": "21465a4f06066668710a65786c07cd06c098f785",
+  "raw_outputs": {
+    "tgraphs": "experiments/Qwen3-0.6B_110526/tgraphs/w2_burst_typ_R8_page128",
+    "traces": "experiments/Qwen3-0.6B_110526/traces/w2_burst_typ_R8_page128"
+  }
+}

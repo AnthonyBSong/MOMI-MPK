@@ -1,4 +1,7 @@
 # Timestamp and event instrumentation design
+> This is the independent memory-analysis design proposal. See `docs/week2.md` section 0 and
+> `docs/decisions.md` for instrumentation already implemented on the fork and its recorded runs.
+
 
 This is an implementation specification, not an implemented fork change. Source inspected:
 MPK commit `4d09bbadc465b50e9bc014095305c76d804da421`, matching the submodule pin and

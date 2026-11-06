@@ -1,0 +1,2 @@
+arrival_s,model,log_type,gpt_request_tokens,gpt_response_tokens,qwen_prompt_tokens,qwen_response_tokens,fits_512
+0.0,GPT-4,Conversation log,245,418,245,267,True

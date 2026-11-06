@@ -1,0 +1,41 @@
+{
+  "name": "baseline_sglang",
+  "description": "Shared protocol (scripts/experiments/baseline_common.py): Qwen3 in bfloat16 on one A100-40GB, the demo prompt as the same 39 token ids, greedy decoding, end-of-sequence ignored, 128 generated tokens, 3 measured repeats after a warm-up, time to first token and time per output token reported separately. SGLang at batch sizes 1 and 8, radix (prefix) cache off, context length 512. default: as shipped (CUDA graphs, KV pool sized from mem_fraction_static). mpk_kv: KV pool capped at MPK's 65,536 tokens. eager: no CUDA graphs.",
+  "system": "sglang",
+  "models": "configs/models/qwen3_dense.json",
+  "common_args": [
+    "--gen-tokens",
+    "128",
+    "--repeats",
+    "3",
+    "--batch-sizes",
+    "1",
+    "8",
+    "--context-length",
+    "512"
+  ],
+  "runs": [
+    {
+      "name": "sglang_default",
+      "args": [
+        "--mode",
+        "default"
+      ]
+    },
+    {
+      "name": "sglang_mpk_kv",
+      "args": [
+        "--mode",
+        "mpk_kv"
+      ]
+    },
+    {
+      "name": "sglang_eager",
+      "args": [
+        "--mode",
+        "eager"
+      ]
+    }
+  ],
+  "timeout_s": 900
+}

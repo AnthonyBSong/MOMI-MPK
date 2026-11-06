@@ -1,585 +1,523 @@
-"""Parse and validate one MPK inference step. Python >= 3.8; no GPU packages.
+"""Task-graph parser: tasks, events, dependency DAG, byte ranges and versioned values (week2.md 2.1).
 
-python -m limo.tgraph RUN_DIR OUT_DIR --mirage-root MIRAGE_DIR
+Requires: Python 3.8+, numpy; no GPU, no torch/mirage import. Usage:
+    python -m limo.tgraph <tgraph_dir> --out <tables_dir> [--check <tgraph_summary.json>]
+
+<tgraph_dir> holds task_graph_rank0.json and test_rank0.cu (MPK --output-dir). Writes into <tables_dir>:
+graph.json (counts, DAG and byte-range checks, value counts) and values.csv (one row per value =
+(tensor, byte range, writer set) with its readers). --check compares counts against the week-1 table.
+
+Semantics (src/kernel/runtime.cc, persistent_kernel.cuh): a task waits on `dependent_event` until all
+`num_triggers` triggers are counted; finishing a task counts one trigger on `trigger_event`; an event launches
+tasks first_task_id..last_task_id-1 (exclusive end, as in runtime.cc sanity_check). Ids carry the GPU in the
+high 32 bits; index = id & 0xffffffff; low bits 0xfffffffe = invalid. Task names come from runtime_header.h
+($MIRAGE_HOME or <repo>/mirage), read at runtime the way MPK's scripts/parse_task_graph.py does.
 """
 import argparse
+import bisect
+import collections
 import csv
-import hashlib
-import heapq
+import importlib.util
 import json
 import os
-import re
-import shlex
-from collections import Counter, defaultdict
 from dataclasses import dataclass, field
-from functools import lru_cache
-from pathlib import Path
-from typing import Dict, List, Optional, Tuple
+from typing import List, Optional, Tuple
 
-EVENT_INVALID_ID = 0x7ffffffffffffffe
-TASK_INVALID_ID = 0x7fffffffffffffff
-LOW_MASK = 0xffffffff
-DTYPE_BYTES = {930: 1, 935: 1, 936: 1, 940: 2, 941: 2, 945: 2, 946: 2,
+import numpy as np
+
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+_spec = importlib.util.spec_from_file_location(
+    "analyze_task_graph", os.path.join(ROOT, "scripts", "analysis", "analyze_task_graph.py"))
+atg = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(atg)  # reuse MALLOC_RE, category(), purpose(), TASK_NAMES fallback
+
+INVALID_LOW = 0xfffffffe
+# include/mirage/type.h (same table as MPK's scripts/parse_task_graph.py DATA_TYPE_SIZES)
+DTYPE_BYTES = {920: 1, 925: 1, 926: 1, 930: 1, 935: 1, 936: 1, 940: 2, 941: 2, 945: 2, 946: 2,
                950: 4, 955: 4, 956: 4, 960: 8, 965: 8, 966: 8}
-CONTROL_TYPES = {0, 10}
-LAUNCH_TYPES = {901, 902, 903}
-END_TYPES = {910, 911}
 
 
-class GraphError(ValueError):
-    """An input graph cannot be interpreted safely."""
+def parse_enum(prefix, strip=""):
+    """{value: name} for `enum <prefix>` in runtime_header.h; {} if the header is missing."""
+    home = os.environ.get("MIRAGE_HOME", os.path.join(ROOT, "mirage"))
+    header = os.path.join(home, "include/mirage/persistent_kernel/runtime_header.h")
+    out, inside = {}, False
+    if not os.path.exists(header):
+        return out
+    for line in open(header):
+        s = line.split("//")[0].strip()
+        if f"enum {prefix}" in s:
+            inside = True
+        elif inside and "}" in s:
+            break
+        elif inside and "=" in s:
+            name, val = (p.strip() for p in s.rstrip(",").split("="))
+            out[int(val, 0)] = name[len(strip):] if name.startswith(strip) else name
+    return out
 
 
-def task_id_parts(raw):
-    return raw >> 32, raw & LOW_MASK
+TASK_NAMES = parse_enum("TaskType", "TASK_") or atg.TASK_NAMES
+EVENT_NAMES = parse_enum("EventType") or atg.EVENT_NAMES
 
 
-def event_id_parts(raw):
-    return (raw >> 48) & 0xffff, (raw >> 32) & 0xffff, raw & LOW_MASK
+def index(eid):
+    """Low 32 bits of a task/event id, or None for the invalid id."""
+    low = eid & 0xffffffff
+    return None if low == INVALID_LOW else low
 
 
-def enum_names(header, enum):
-    text = Path(header).read_text()
-    match = re.search(r'enum\s+' + enum + r'\s*(?::[^\{]+)?\{(.*?)\}', text, re.S)
-    if not match:
-        raise GraphError('Missing enum %s in %s' % (enum, header))
-    result = {}
-    for name, value in re.findall(r'(\w+)\s*=\s*(0x[0-9a-fA-F]+|\d+)', match.group(1)):
-        result[int(value, 0)] = name
-    return result
-
-
-def coalesce(spans):
-    result = []
-    for start, end in sorted(spans):
-        if end <= start:
-            continue
-        if result and start <= result[-1][1]:
-            result[-1] = (result[-1][0], max(result[-1][1], end))
-        else:
-            result.append((start, end))
-    return tuple(result)
-
-
-@lru_cache(maxsize=8192)
-def strided_spans(offset, dims, strides, itemsize):
-    """Exact byte union; collapse dense axes before expanding sparse axes."""
-    axes = sorted((s * itemsize, d) for d, s in zip(dims, strides) if d > 1)
-    width = itemsize
-    sparse = []
-    for stride, dim in axes:
-        if not sparse and stride <= width:
-            width += (dim - 1) * stride
-        else:
-            sparse.append((stride, dim))
-    spans = ((offset, offset + width),)
-    for stride, dim in sparse:
-        spans = coalesce((a + i * stride, b + i * stride)
-                         for a, b in spans for i in range(dim))
-    return spans
-
-
-def compact_spans(spans):
-    """Lossless [start, length, stride, count] runs, suitable for compact CSV."""
-    runs = []
-    i = 0
-    while i < len(spans):
-        start, end = spans[i]
-        length = end - start
-        stride = spans[i + 1][0] - start if i + 1 < len(spans) else 0
-        j = i + 1
-        while (j < len(spans) and spans[j][1] - spans[j][0] == length
-               and spans[j][0] == start + (j - i) * stride):
-            j += 1
-        runs.append([start, length, stride if j - i > 1 else 0, j - i])
-        i = j
-    return runs
-
-
-@dataclass(frozen=True)
-class Access:
-    base: str
+@dataclass
+class IO:
+    tensor: str
     offset: int
     dtype: int
     dims: Tuple[int, ...]
     strides: Tuple[int, ...]
 
     @property
-    def extent(self):
-        if any(d == 0 for d in self.dims):
-            return 0
-        return DTYPE_BYTES[self.dtype] * (1 + sum((d - 1) * s
-                                                for d, s in zip(self.dims, self.strides)))
+    def extent(self):  # bytes from the first to one past the last element touched; strides in elements
+        return DTYPE_BYTES.get(self.dtype, 1) * (1 + sum((d - 1) * s for d, s in zip(self.dims, self.strides)))
 
     @property
-    def spans(self):
-        if not self.extent:
-            return ()
-        return strided_spans(self.offset, self.dims, self.strides, DTYPE_BYTES[self.dtype])
+    def end(self):
+        return self.offset + self.extent
 
 
 @dataclass
 class Task:
-    index: int
-    task_type: int
-    variant_id: int
-    trigger_event: int
-    dependent_event: int
-    inputs: Tuple[Access, ...]
-    outputs: Tuple[Access, ...]
-    metadata: dict = field(default_factory=dict)
+    idx: int
+    type: int
+    inputs: List[IO]
+    outputs: List[IO]
+    trigger: Optional[int]
+    depends: Optional[int]
+    request_id: int = -1
+    variant_id: int = 0
+
+    @property
+    def name(self):
+        return TASK_NAMES.get(self.type, str(self.type))
 
 
 @dataclass
 class Event:
-    index: int
-    event_type: int
+    idx: int
+    type: int
     num_triggers: int
-    first_task_id: int
-    last_task_id: int
+    first_task: int
+    last_task: int  # exclusive
+
+    @property
+    def name(self):
+        return EVENT_NAMES.get(self.type, str(self.type))
 
 
 @dataclass
 class Value:
-    value_id: int
+    """One version of a tensor's contents: written by `writers` (mutually unordered tasks), read by `readers`."""
     tensor: str
-    partition: int
-    spans: Tuple[Tuple[int, int], ...]
     version: int
-    producers: Tuple[int, ...]
-    consumers: Tuple[int, ...]
-    classification: str
-    status: str = 'ok'
+    writers: List[int]
+    ranges: List[Tuple[int, int]]  # disjoint, sorted byte ranges covered by the writers (or readers, if v0)
+    readers: List[int] = field(default_factory=list)
+    flags: set = field(default_factory=set)
+    wr: list = field(default_factory=list, repr=False)  # (writer task, IO) per write
+    common: int = field(default=0, repr=False)  # tasks reachable from every writer
+    rd: list = field(default_factory=list, repr=False)  # (reader task, IO) per read assigned here
+
+    @property
+    def start(self):
+        return self.ranges[0][0]
+
+    @property
+    def end(self):
+        return self.ranges[-1][1]
 
     @property
     def nbytes(self):
-        return sum(b - a for a, b in self.spans)
-
-    @property
-    def accesses(self):
-        return tuple(sorted(set(self.producers) | set(self.consumers)))
+        return sum(b - a for a, b in self.ranges)
 
 
-@dataclass
+def _box(x):
+    """Element box [(lo, hi) per dim] of an io, or None when its layout is not a plain nested row-major tile."""
+    db = DTYPE_BYTES.get(x.dtype, 1)
+    if x.offset % db or len(x.dims) != len(x.strides) or any(s <= 0 for s in x.strides):
+        return None
+    e, box = x.offset // db, []
+    for i, (d, s) in enumerate(zip(x.dims, x.strides)):
+        c, e = divmod(e, s)
+        if i and c + d > x.strides[i - 1] // s:  # tile would wrap into the next row
+            return None
+        box.append((c, c + d))
+    return None if e else box
+
+
+def touches(x, y):
+    """Do two ios of one tensor share a byte? Exact for same-stride tiles, else byte-range overlap."""
+    if x.end <= y.offset or y.end <= x.offset:
+        return False
+    if x.strides == y.strides and x.dtype == y.dtype:
+        bx, by = _box(x), _box(y)
+        if bx and by:
+            return all(a < d and c < b for (a, b), (c, d) in zip(bx, by))
+    return True
+
+
+def any_overlap(ios):
+    """Do any two ios share a byte? Same-stride tiles are checked exactly on a compressed grid of their
+    corners (numpy), anything else pairwise with `touches`."""
+    if len(ios) < 2:
+        return False
+    boxes = [_box(x) for x in ios]
+    if all(boxes) and len({(x.strides, x.dtype) for x in ios}) == 1:
+        cuts = [sorted({c for b in boxes for c in b[d]}) for d in range(len(boxes[0]))]
+        grid = np.zeros([len(c) - 1 for c in cuts], dtype=np.int32)
+        for b in boxes:
+            grid[tuple(slice(bisect.bisect_left(c, lo), bisect.bisect_left(c, hi)) for c, (lo, hi) in zip(cuts, b))] += 1
+        return bool(grid.max() > 1)
+    return any(touches(x, y) for i, x in enumerate(ios) for y in ios[i + 1:])
+
+
+def merge(ranges):
+    out = []
+    for a, b in sorted(ranges):
+        if out and a <= out[-1][1]:
+            out[-1] = (out[-1][0], max(out[-1][1], b))
+        else:
+            out.append((a, b))
+    return out
+
+
+def subtract(ranges, cut):
+    """ranges minus the merged list `cut`."""
+    out = []
+    for a, b in ranges:
+        for c, d in cut:
+            if d <= a or c >= b:
+                continue
+            if c > a:
+                out.append((a, c))
+            a = max(a, d)
+            if a >= b:
+                break
+        if a < b:
+            out.append((a, b))
+    return out
+
+
+def overlaps(ranges, a, b):
+    return any(c < b and a < d for c, d in ranges)
+
+
+def _io(x):
+    return IO(x["base_ptr"], int(x["offset"]), int(x["data_type"]), tuple(x["dims"]), tuple(x["strides"]))
+
+
 class TaskGraph:
-    tasks: List[Task]
-    events: List[Event]
-    first_tasks: Tuple[int, ...]
-    allocations: Dict[str, int]
-    metadata: dict
-    task_names: dict
-    event_names: dict
-    sources: dict
-    guids: dict
-    operator_edges: list
-    predecessors: List[set]
-    successors: List[set]
-    topological_order: List[int]
-    levels: List[int]
-    ancestors: List[int]
-    descendants: List[int]
-    active_tasks: Tuple[int, ...]
-    values: List[Value] = field(default_factory=list)
-    diagnostics: List[dict] = field(default_factory=list)
-    unresolved: set = field(default_factory=set)
-    validation: dict = field(default_factory=dict)
+    def __init__(self, graph, mallocs=None):
+        self.tasks = [Task(i, t["task_type"], [_io(x) for x in t["inputs"] or [] if x["base_ptr"] != "nullptr"],
+                           [_io(x) for x in t["outputs"] or [] if x["base_ptr"] != "nullptr"],
+                           index(t["trigger_event"]), index(t["dependent_event"]),
+                           t.get("request_id", -1), t.get("variant_id", 0))
+                      for i, t in enumerate(graph["all_tasks"])]
+        self.events = [Event(i, e["event_type"], e["num_triggers"], e["first_task_id"], e["last_task_id"])
+                       for i, e in enumerate(graph["all_events"])]
+        self.first_tasks = [index(t) for t in graph["first_tasks"]]
+        self.mallocs = dict(mallocs or {})
+        self.triggers = collections.defaultdict(list)  # event -> tasks that count a trigger on it
+        self.waiters = collections.defaultdict(list)   # event -> tasks that wait on it
+        for t in self.tasks:
+            if t.trigger is not None:
+                self.triggers[t.trigger].append(t.idx)
+            if t.depends is not None:
+                self.waiters[t.depends].append(t.idx)
+        self._order_and_levels()
+        self._reach()
+
+    @classmethod
+    def load(cls, tgraph_dir):
+        graph = json.load(open(os.path.join(tgraph_dir, "task_graph_rank0.json")))
+        cu = os.path.join(tgraph_dir, "test_rank0.cu")
+        mallocs = {n: int(s) for n, s in atg.MALLOC_RE.findall(open(cu).read())} if os.path.exists(cu) else {}
+        return cls(graph, mallocs)
+
+    def preds(self, t):
+        d = self.tasks[t].depends
+        return self.triggers.get(d, []) if d is not None else []
+
+    def _order_and_levels(self):
+        """Kahn over the bipartite task/event graph. level = ASAP level (longest path from a source task)."""
+        n = len(self.tasks)
+        remaining = {e: len(ts) for e, ts in self.triggers.items()}
+        self.level = [0] * n
+        ev_level = {}
+        ready = [t.idx for t in self.tasks if t.depends is None or remaining.get(t.depends, 0) == 0]
+        order = []
+        while ready:
+            t = ready.pop()
+            order.append(t)
+            e = self.tasks[t].trigger
+            if e is None:
+                continue
+            ev_level[e] = max(ev_level.get(e, 0), self.level[t])
+            remaining[e] -= 1
+            if remaining[e] == 0:
+                for w in self.waiters.get(e, []):
+                    self.level[w] = ev_level[e] + 1
+                    ready.append(w)
+        self.order = order
+        self.acyclic = len(order) == n
+
+    def _reach(self):
+        """desc[t]: bitset (python int) of tasks reachable from t, excluding t. Tasks triggering one event share it."""
+        ev_desc = {}
+        self.desc = [0] * len(self.tasks)
+        for t in reversed(self.order):
+            e = self.tasks[t].trigger
+            if e is None:
+                continue
+            if e not in ev_desc:
+                acc = 0
+                for w in self.waiters.get(e, []):
+                    acc |= (1 << w) | self.desc[w]
+                ev_desc[e] = acc
+            self.desc[t] = ev_desc[e]
 
     def reaches(self, a, b):
-        return bool(self.descendants[a] & (1 << b))
+        return (self.desc[a] >> b) & 1 == 1
 
-    def category(self, name):
-        if name not in self.allocations:
-            return 'external'
-        if re.search(r'_(qkv|gatedup)_proj$', name):
-            return 'shuffled_weight_copy'
-        if (re.search(r'^layer_\d+_.*(proj|norm|cache)$', name)
-                or name in {'embed_tokens', 'lm_head', 'model_norm_weight'}):
-            return 'persistent'
-        if re.search(r'(profiler|metadata|nvshmem|runtime)', name, re.I):
-            return 'runtime'
-        return 'intermediate'
+    def common_desc(self, tasks):
+        """Bitset of tasks reachable from every task in `tasks`."""
+        acc = -1
+        for t in tasks:
+            acc &= self.desc[t]
+        return acc if tasks else 0
 
+    def all_reach(self, srcs, dsts):
+        """Every task in srcs reaches every task in dsts."""
+        mask = 0
+        for t in dsts:
+            mask |= 1 << t
+        return mask & ~self.common_desc(srcs) == 0 if srcs else True
 
-def _source(path):
-    path = Path(path).resolve()
-    return {'path': str(path), 'sha256': hashlib.sha256(path.read_bytes()).hexdigest()}
-
-
-def _access(raw, allocations):
-    if raw['base_ptr'] == 'nullptr':
-        return None
-    a = Access(str(raw['base_ptr']), int(raw['offset']), int(raw['data_type']),
-               tuple(raw['dims']), tuple(raw['strides']))
-    if a.dtype not in DTYPE_BYTES:
-        raise GraphError('Unsupported dtype %s for %s (packed types require explicit semantics)' % (a.dtype, a.base))
-    if (len(a.dims) != len(a.strides) or a.offset < 0
-            or any(not isinstance(d, int) or d < 0 for d in a.dims)
-            or any(not isinstance(s, int) or s < 0 for s in a.strides)):
-        raise GraphError('Invalid dimensions, strides, or offset for %s' % a.base)
-    if a.base in allocations and a.offset + a.extent > allocations[a.base]:
-        raise GraphError('Out-of-bounds access to %s: %s > %s' %
-                         (a.base, a.offset + a.extent, allocations[a.base]))
-    return a
-
-
-def load_metadata(run_dir):
-    """Successful compiles have metadata; failed compiles retain run/flag provenance."""
-    run_dir = Path(run_dir)
-    metadata_path = run_dir / 'kernel_metadata_rank0.json'
-    record_path = run_dir.parent.parent / 'tables' / run_dir.name / 'run.json'
-    metadata = json.loads(metadata_path.read_text()) if metadata_path.exists() else {}
-    sources = {}
-    if metadata_path.exists():
-        sources['metadata'] = _source(metadata_path)
-    if record_path.exists():
-        sources['run_record'] = _source(record_path)
-        record = json.loads(record_path.read_text())
-        command = shlex.split(record.get('command', ''))
-        for flag, key in [('--max-num-batched-tokens', 'max_num_batched_tokens'),
-                          ('--max-num-batched-requests', 'max_num_batched_requests'),
-                          ('--max-seq-length', 'max_seq_length'), ('--max-num-pages', 'max_num_pages'),
-                          ('--page-size', 'page_size')]:
-            if flag in command:
-                index = command.index(flag)
-                if index + 1 >= len(command):
-                    raise GraphError('Missing recorded argument for %s' % flag)
-                metadata.setdefault(key, int(command[index + 1]))
-        text = '\n'.join(record.get('log_tail', []))
-        for flag, key in [('MPK_TARGET_CC', 'cuda_cc'), ('MPK_MAX_NUM_BATCHED_TOKENS', 'max_num_batched_tokens'),
-                          ('MPK_MAX_NUM_BATCHED_REQUESTS', 'max_num_batched_requests'),
-                          ('MPK_MAX_SEQ_LENGTH', 'max_seq_length'), ('MPK_MAX_NUM_PAGES', 'max_num_pages')]:
-            match = re.search(r'-D' + flag + r'=(\d+)', text)
-            if match:
-                metadata.setdefault(key, int(match.group(1)))
-        topology = re.search(r'world_size\((\d+)\) rank\((\d+)\)', text)
-        if topology:
-            metadata.setdefault('world_size', int(topology.group(1)))
-            metadata.setdefault('rank', int(topology.group(2)))
-        for key in ('gpu', 'model', 'mirage_commit'):
-            if key in record:
-                metadata.setdefault(key, record[key])
-        metadata['run_exit_code'] = record.get('exit_code')
-    return metadata, sources
-
-
-def load_graph(run_dir, mirage_root, guid_map=None, annotated_graph=None):
-    """Read, validate, and derive range-level values for a single-rank graph."""
-    run_dir, mirage_root = Path(run_dir), Path(mirage_root)
-    graph_path = run_dir / 'task_graph_rank0.json'
-    cuda_path = run_dir / 'test_rank0.cu'
-    if not cuda_path.exists():
-        cuda_path = run_dir / 'kernel_0.cu'
-    header = mirage_root / 'include/mirage/persistent_kernel/runtime_header.h'
-    sources = {k: _source(p) for k, p in [('task_graph', graph_path), ('cuda', cuda_path), ('header', header)]}
-    raw = json.loads(graph_path.read_text())
-    metadata, metadata_sources = load_metadata(run_dir)
-    sources.update(metadata_sources)
-    if metadata.get('world_size', 1) != 1 or metadata.get('rank', 0) != 0:
-        raise GraphError('v1 supports rank 0 on one GPU only')
-    allocations = {}
-    for name, size in re.findall(r'cudaMalloc\(\s*&\s*(\w+)\s*,\s*(\d+)\s*\)', cuda_path.read_text()):
-        if name in allocations and allocations[name] != int(size):
-            raise GraphError('Conflicting allocation sizes for %s' % name)
-        allocations[name] = int(size)
-    tasks = []
-    for i, t in enumerate(raw['all_tasks']):
-        io = []
-        for key in ('inputs', 'outputs'):
-            io.append(tuple(a for x in t.get(key) or [] if (a := _access(x, allocations)) is not None))
-        tasks.append(Task(i, t['task_type'], t.get('variant_id', 0),
-                          t.get('trigger_event', EVENT_INVALID_ID),
-                          t.get('dependent_event', EVENT_INVALID_ID), io[0], io[1],
-                          {k: v for k, v in t.items() if k not in
-                           {'task_type', 'variant_id', 'inputs', 'outputs', 'trigger_event', 'dependent_event'}}))
-    events = [Event(i, e['event_type'], e['num_triggers'], e['first_task_id'], e['last_task_id'])
-              for i, e in enumerate(raw['all_events'])]
-    guids = {}
-    guid_path = Path(guid_map) if guid_map else run_dir / 'tensor_guids.json'
-    if guid_path.exists():
-        guids = json.loads(guid_path.read_text())
-        sources['guids'] = _source(guid_path)
-    edges = []
-    annotated_path = Path(annotated_graph) if annotated_graph else run_dir / 'annotated_graph.txt'
-    if annotated_path.exists():
-        sources['annotated_graph'] = _source(annotated_path)
-        for line in annotated_path.read_text().splitlines():
-            m = re.search(r'\[(\d+)\] (\d+):(\d+) -> (\d+):(\d+) guid=(\d+)(.*)', line)
-            if m:
-                eid, p, ps, c, cs, guid, flags = m.groups()
-                edges.append({'edge': int(eid), 'producer_layer': int(p), 'producer_out_slot': int(ps),
-                              'consumer_layer': int(c), 'consumer_in_slot': int(cs), 'guid': guid,
-                              'tensor': guids.get(guid, ''), 'flags': flags.strip()})
-    g = TaskGraph(tasks, events, tuple(raw.get('first_tasks', [])), allocations, metadata,
-                  enum_names(header, 'TaskType'), enum_names(header, 'EventType'), sources,
-                  guids, edges, [set() for _ in tasks], [set() for _ in tasks], [],
-                  [-1] * len(tasks), [0] * len(tasks), [0] * len(tasks), ())
-    _dependencies(g)
-    _values(g)
-    return g
-
-
-def _dependencies(g):
-    n = len(g.tasks)
-    triggers, launches, waits = defaultdict(set), defaultdict(set), defaultdict(set)
-    root_tasks = set()
-    for raw in g.first_tasks:
-        iteration, index = task_id_parts(raw)
-        if raw == TASK_INVALID_ID or iteration != 0 or index >= n:
-            raise GraphError('Invalid static first task ID %s' % raw)
-        root_tasks.add(index)
-    # BEGIN is a runtime-injected step root; first_tasks may list only embedding.
-    root_tasks.update(t.index for t in g.tasks if t.task_type == 10)
-    for t in g.tasks:
-        for raw, target in [(t.trigger_event, triggers), (t.dependent_event, waits)]:
-            if raw == EVENT_INVALID_ID:
+    def mpk_walk(self):
+        """MPK's sanity_check walk with the runtime's wait rule: a task runs once launched (first_tasks or an
+        event's range) and its dependent_event is complete. Returns (executed tasks, triggered events)."""
+        count = {e.idx: e.num_triggers for e in self.events}
+        launched, done, fired = set(), set(), set()
+        queue = collections.deque(self.first_tasks)
+        blocked = collections.defaultdict(list)
+        while queue:
+            t = queue.popleft()
+            if t in done:
                 continue
-            tag, owner, index = event_id_parts(raw)
-            if tag or owner or index >= len(g.events):
-                raise GraphError('Unsupported or invalid event ID %s in task %s' % (raw, t.index))
-            target[index].add(t.index)
-    for e in g.events:
-        if e.num_triggers < 0:
-            raise GraphError('Negative trigger count for event %s' % e.index)
-        if e.event_type not in {900, 901, 902, 903, 910, 911}:
-            raise GraphError('Unsupported event type %s' % e.event_type)
-        if e.event_type == 911:  # termination is injected by the runtime
-            if waits[e.index] or triggers[e.index]:
-                raise GraphError('Termination event used inside one-step graph')
-            continue
-        if len(triggers[e.index]) != e.num_triggers:
-            raise GraphError('Event %s trigger count mismatch: expected %s, found %s' %
-                             (e.index, e.num_triggers, len(triggers[e.index])))
-        if e.event_type in LAUNCH_TYPES:
-            if (e.first_task_id < 0 or e.first_task_id > e.last_task_id or e.last_task_id > n):
-                raise GraphError('Invalid task range for event %s' % e.index)
-            launches[e.index].update(range(e.first_task_id, e.last_task_id))
-        # EMPTY events retain stale launch ranges but only act as wait barriers.
-        for consumer in launches[e.index] | waits[e.index]:
-            for producer in triggers[e.index]:
-                g.predecessors[consumer].add(producer)
-                g.successors[producer].add(consumer)
-    active = {t.index for t in g.tasks if t.task_type != 0}
-    if any(g.predecessors[t.index] or g.successors[t.index] for t in g.tasks if t.task_type == 0):
-        raise GraphError('Termination task participates in the one-step DAG')
-    for t in active:
-        if not g.predecessors[t] and t not in root_tasks:
-            raise GraphError('Unreachable task %s has no launch or first-task path' % t)
-    indegree = {i: len(g.predecessors[i]) for i in active}
-    ready = [i for i in active if indegree[i] == 0]
-    heapq.heapify(ready)
-    while ready:
-        t = heapq.heappop(ready)
-        g.topological_order.append(t)
-        g.levels[t] = max((g.levels[p] + 1 for p in g.predecessors[t]), default=0)
-        for p in g.predecessors[t]:
-            g.ancestors[t] |= g.ancestors[p] | (1 << p)
-        for child in sorted(g.successors[t]):
-            indegree[child] -= 1
-            if indegree[child] == 0:
-                heapq.heappush(ready, child)
-    if len(g.topological_order) != len(active):
-        raise GraphError('Cycle or unreachable tasks in one-step DAG')
-    for t in reversed(g.topological_order):
-        for child in g.successors[t]:
-            g.descendants[t] |= g.descendants[child] | (1 << child)
-    # Replay readiness using launch eligibility AND dependency satisfaction.
-    enqueued = set(root_tasks)
-    executed, fired = set(), set()
-    for t in g.topological_order:
-        if t not in enqueued:
-            raise GraphError('Task %s has dependencies but is never enqueued' % t)
-        executed.add(t)
-        event = g.tasks[t].trigger_event
-        if event == EVENT_INVALID_ID:
-            continue
-        event &= LOW_MASK
-        if triggers[event] <= executed:
-            fired.add(event)
-            enqueued.update(launches[event])
-    g.active_tasks = tuple(sorted(active))
-    g.validation = {'status': 'ok', 'acyclic': True,
-                    'reachable_computational_tasks': sum(g.tasks[t].task_type not in CONTROL_TYPES for t in executed),
-                    'reachable_control_tasks': sum(g.tasks[t].task_type in CONTROL_TYPES for t in executed),
-                    'triggered_events': len(fired), 'dependency_edges': sum(map(len, g.successors)),
-                    'step_boundary_events': [e.index for e in g.events if e.event_type in END_TYPES]}
-
-
-def _values(g):
-    by_base = defaultdict(lambda: defaultdict(lambda: [set(), set()]))
-    for t in g.tasks:
-        if t.task_type in CONTROL_TYPES:
-            continue
-        for direction, accesses in enumerate((t.outputs, t.inputs)):
-            for a in accesses:
-                by_base[a.base][a][direction].add(t.index)
-    partition = 0
-    for base, patterns in sorted(by_base.items()):
-        category = g.category(base)
-        if category != 'intermediate':
-            writers = tuple(sorted({t for sets in patterns.values() for t in sets[0]}))
-            readers = tuple(sorted({t for sets in patterns.values() for t in sets[1]}))
-            g.values.append(Value(len(g.values), base, partition, (), 0, writers, readers, category,
-                                  'external_source' if not writers else 'persistent_storage'))
-            partition += 1
-            continue
-        # Sweep unique access descriptors, not one descriptor per layer/occurrence.
-        changes = defaultdict(list)
-        entries = list(patterns.items())
-        for pattern, (a, _) in enumerate(entries):
-            for start, end in a.spans:
-                changes[start].append((pattern, 1))
-                changes[end].append((pattern, -1))
-        signatures = defaultdict(list)
-        active = set()
-        points = sorted(changes)
-        for i, point in enumerate(points):
-            for pattern, delta in changes[point]:
-                if delta > 0:
-                    active.add(pattern)
-                else:
-                    active.discard(pattern)
-            if not active or i + 1 == len(points):
+            d = self.tasks[t].depends
+            if d is not None and d not in fired:
+                blocked[d].append(t)
                 continue
-            writers, readers = set(), set()
-            for pattern in active:
-                writers.update(entries[pattern][1][0])
-                readers.update(entries[pattern][1][1])
-            signatures[(tuple(sorted(writers)), tuple(sorted(readers)))].append((point, points[i + 1]))
-        for (writers, readers), pieces in sorted(signatures.items()):
-            spans = coalesce(pieces)
-            ordered = sorted(writers, key=lambda t: (g.levels[t], t))
-            bad = False
+            done.add(t)
+            e = self.tasks[t].trigger
+            if e is None or e == 0:  # event 0 is the end of the task graph (runtime.cc)
+                continue
+            count[e] -= 1
+            if count[e] == 0:
+                fired.add(e)
+                ev = self.events[e]
+                for tid in range(ev.first_task, ev.last_task):
+                    if tid not in launched:
+                        launched.add(tid)
+                        queue.append(tid)
+                queue.extend(t2 for t2 in blocked.pop(e, []))
+        return done, fired
 
-            def diagnose(kind, tasks):
-                nonlocal bad
-                bad = True
-                g.unresolved.add(base)
-                g.diagnostics.append({'kind': kind, 'tensor': base, 'partition': partition,
-                                      'tasks': list(tasks), 'range_runs': compact_spans(spans)})
+    def checks(self):
+        """DAG and byte-range checks; every entry in `failures` is a real problem."""
+        failures = []
+        if not self.acyclic:
+            failures.append(f"cycle or unreachable: {len(self.tasks) - len(self.order)} tasks never ready")
+        trig_mismatch = [e.idx for e in self.events
+                         if self.triggers.get(e.idx) and len(self.triggers[e.idx]) != e.num_triggers]
+        if trig_mismatch:
+            failures.append(f"{len(trig_mismatch)} events whose trigger-task count != num_triggers, "
+                            f"e.g. {trig_mismatch[:5]}")
+        range_mismatch = [e.idx for e in self.events if e.name == "EVENT_EMPTY" and self.waiters.get(e.idx)
+                          and sorted(self.waiters[e.idx]) != list(range(e.first_task, e.last_task))]
+        done, fired = self.mpk_walk()
+        dag_tasks = [t.idx for t in self.tasks if t.inputs or t.outputs]
+        not_run = [t for t in dag_tasks if t not in done]
+        if not_run:
+            failures.append(f"{len(not_run)} compute tasks not reached by the MPK walk, e.g. {not_run[:5]}")
+        oob = []
+        for t in self.tasks:
+            for x in t.inputs + t.outputs:
+                cap = self.mallocs.get(x.tensor)
+                if cap is not None and (x.offset < 0 or x.end > cap):
+                    oob.append((t.idx, x.tensor, x.offset, x.end, cap))
+        if oob:
+            failures.append(f"{len(oob)} io byte ranges outside their cudaMalloc, e.g. {oob[:3]}")
+        return {
+            "acyclic": self.acyclic,
+            "num_edges_task_to_task": sum(len(self.triggers.get(t.depends, [])) for t in self.tasks
+                                          if t.depends is not None),
+            "num_levels": max(self.level) + 1 if self.level else 0,
+            "mpk_walk_executed_tasks": len(done),
+            "mpk_walk_triggered_events": len(fired),
+            "compute_tasks": len(dag_tasks),
+            "events_with_waiters_not_equal_launch_range": len(range_mismatch),
+            "byte_range_checked_ios": sum(1 for t in self.tasks for x in t.inputs + t.outputs
+                                          if x.tensor in self.mallocs),
+            "byte_range_violations": len(oob),
+            "failures": failures,
+        }
 
-            is_chain = all(g.reaches(a, b) for a, b in zip(ordered, ordered[1:]))
-            if not is_chain:
-                diagnose('unordered_overlapping_writes', ordered)
-            consumers = defaultdict(list)
-            for reader in readers:
-                if is_chain:
-                    latest = next((w for w in reversed(ordered) if g.reaches(w, reader)), None)
-                    maximal = [] if latest is None else [latest]
-                else:
-                    preceding = [w for w in ordered if g.reaches(w, reader)]
-                    maximal = [w for w in preceding if not any(g.reaches(w, other) for other in preceding)]
-                if len(maximal) != 1:
-                    diagnose('uninitialized_read' if not maximal else 'ambiguous_read', [reader] + maximal)
-                    continue
-                writer = maximal[0]
-                consumers[writer].append(reader)
-                # Reusing the original storage must itself be ordered safely.
-                following = ordered[ordered.index(writer) + 1:ordered.index(writer) + 2] if is_chain else ordered
-                for other in following:
-                    if other != writer and g.reaches(writer, other) and other != reader and not g.reaches(reader, other):
-                        diagnose('unordered_read_overwrite', [writer, reader, other])
-                        break
-            for version, writer in enumerate(ordered, 1):
-                g.values.append(Value(len(g.values), base, partition, spans, version, (writer,),
-                                      tuple(consumers[writer]), category, 'unresolved' if bad else 'ok'))
-            if not ordered:
-                g.values.append(Value(len(g.values), base, partition, spans, 0, (), tuple(readers),
-                                      category, 'unresolved'))
-            partition += 1
-    # Any unresolved partition disqualifies the entire base allocation.
-    for value in g.values:
-        if value.tensor in g.unresolved:
-            value.status = 'unresolved'
+    def values(self):
+        """Versioned values per tensor. Writes are taken in topological (level) order; a write that some
+        write of the open version reaches starts a new version (the writers of one value are mutually
+        unordered). Each read is split by byte range and assigned to the latest earlier version with a
+        writer that touches it (`touches`) and reaches it; bytes read with no such writer go to version 0
+        (the tensor's initial contents: weights, KV cache, tokens). Flags: waw_concurrent (touching
+        unordered writes in one version), war_unordered (a read not ordered before a touching write of the
+        next version), read_uninit (an MPK intermediate read before any write), unread."""
+        acc = collections.defaultdict(lambda: ([], []))  # tensor -> (writes, reads) as (task, IO)
+        for t in self.tasks:
+            for x in t.outputs:
+                acc[x.tensor][0].append((t.idx, x))
+            for x in t.inputs:
+                acc[x.tensor][1].append((t.idx, x))
+        out = []
+        for tensor in sorted(acc):
+            writes, reads = acc[tensor]
+            writes.sort(key=lambda w: (self.level[w[0]], w[0]))
+            vers, cur, cur_desc = [], None, 0
+            for w, x in writes:
+                if cur is None or (cur_desc >> w) & 1:
+                    cur = Value(tensor, len(vers) + 1, [], [])
+                    vers.append(cur)
+                    cur_desc = 0
+                cur.wr.append((w, x))
+                if w not in cur.writers:
+                    cur.writers.append(w)
+                cur_desc |= self.desc[w]
+            for v in vers:
+                v.ranges = merge([(x.offset, x.end) for _, x in v.wr])
+                v.common = self.common_desc(v.writers)
+                if any_overlap([x for _, x in v.wr]):
+                    v.flags.add("waw_concurrent")
+            first_lvl = [min(self.level[w] for w in v.writers) for v in vers]
+            v0 = Value(tensor, 0, [], [])
+            for r, x in sorted(reads, key=lambda rx: (self.level[rx[0]], rx[0])):
+                need = [(x.offset, x.end)]
+                k = bisect.bisect_left(first_lvl, self.level[r]) - 1  # versions that start strictly earlier
+                while need and k >= 0:
+                    v = vers[k]
+                    if (v.common >> r) & 1 and not subtract(need, v.ranges):
+                        hit = v.ranges  # fast path: every writer reaches r and the version covers the read
+                    else:
+                        hit = [(y.offset, y.end) for w, y in v.wr
+                               if overlaps(need, y.offset, y.end) and touches(x, y) and self.reaches(w, r)]
+                    if hit:
+                        v.rd.append((r, x))
+                        need = subtract(need, merge(hit))
+                    k -= 1
+                if need:
+                    v0.ranges.extend(need)
+                    v0.rd.append((r, x))
+            if v0.rd:
+                v0.ranges = merge(v0.ranges)
+                if classify(tensor, self.mallocs, True) == "intermediate":
+                    v0.flags.add("read_uninit")
+                vers.insert(0, v0)
+            for i, v in enumerate(vers):
+                v.readers = sorted({r for r, _ in v.rd})
+                if not v.readers and v.version:
+                    v.flags.add("unread")
+                nxt = next((u for u in vers[i + 1:] if u.version and overlaps(u.ranges, v.start, v.end)), None)
+                if nxt and not self.all_reach(v.readers, nxt.writers) and any(r != w and touches(x, y) and not self.reaches(r, w)
+                               for r, x in v.rd for w, y in nxt.wr):
+                    v.flags.add("war_unordered")
+            out.extend(vers)
+        return out
 
 
-def collapsed_graph(g):
-    groups = defaultdict(list)
-    for task in g.tasks:
-        if task.task_type not in CONTROL_TYPES:
-            groups[(g.levels[task.index], task.task_type, task.variant_id)].append(task.index)
-    nodes, membership = [], {}
-    for key, tasks in sorted(groups.items()):
-        level, task_type, variant = key
-        node_id = len(nodes)
-        bounds = {}
-        for tid in tasks:
-            membership[tid] = node_id
-            for a in g.tasks[tid].inputs + g.tasks[tid].outputs:
-                current = bounds.setdefault(a.base, [a.offset, a.offset + a.extent])
-                current[0] = min(current[0], a.offset)
-                current[1] = max(current[1], a.offset + a.extent)
-        nodes.append({'id': node_id, 'level': level,
-                      'task_type': g.task_names.get(task_type, str(task_type)),
-                      'variant_id': variant, 'task_ids': tasks, 'task_count': len(tasks),
-                      'storage_bounds': bounds})
-    edges = sorted({(membership[a], membership[b])
-                    for a in membership for b in g.successors[a] if b in membership})
-    return {'grouping': 'ASAP level, task type, variant (not transformer layer)',
-            'storage_bounds_are_bounding_extents': True, 'nodes': nodes, 'edges': edges}
+def classify(name, mallocs, used):
+    """Pool membership per PLANNING 3.6: only used, MPK-allocated intermediates are pooled."""
+    if name in mallocs:
+        if atg.category(name) != "intermediate":
+            return "shuffled_weight_copy"
+        return "intermediate" if used else "dead"
+    p = atg.purpose(name, None, used)
+    for key, cls in (("KV cache", "kv_cache"), ("weight", "weight"), ("rotary", "rotary_table"),
+                     ("token", "token_io")):
+        if key in p:
+            return cls
+    return "torch_tensor"
 
 
-def analysis_kind(g):
-    failed = g.metadata.get('run_exit_code') not in (None, 0)
-    unsupported = (g.metadata.get('max_num_batched_tokens', 0) in (64, 512)
-                   and g.metadata.get('cuda_cc') == 80)
-    return 'static_only' if failed or unsupported else 'static_analysis'
+def summarize(g, vals):
+    by_type = collections.Counter(t.name for t in g.tasks)
+    referenced = {x.tensor for t in g.tasks for x in t.inputs + t.outputs}
+    flags = collections.Counter(f for v in vals for f in v.flags)
+    return {
+        "num_tasks": len(g.tasks),
+        "tasks_by_type": dict(by_type.most_common()),
+        "num_events": len(g.events),
+        "events_by_type": dict(collections.Counter(e.name for e in g.events)),
+        "num_first_tasks": len(g.first_tasks),
+        "num_tensors_referenced": len(referenced),
+        "checks": g.checks(),
+        "num_values": len(vals),
+        "values_by_class": dict(collections.Counter(classify(v.tensor, g.mallocs, True) for v in vals)),
+        "value_flags": dict(flags),
+        "flagged_values": {f: sorted({f"{v.tensor}#{v.version}" for v in vals if f in v.flags})[:20]
+                           for f in flags},
+    }
 
 
-def graph_summary(g):
-    tensors = {a.base for t in g.tasks for a in t.inputs + t.outputs}
-    return {'schema_version': 1, 'num_tasks': len(g.tasks), 'num_events': len(g.events),
-            'num_tensors_referenced': len(tensors),
-            'num_computational_tasks': sum(t.task_type not in CONTROL_TYPES for t in g.tasks),
-            'control_tasks': [{'task_id': t.index, 'task_type': g.task_names.get(t.task_type, str(t.task_type))}
-                              for t in g.tasks if t.task_type in CONTROL_TYPES],
-            'tasks_by_type': dict(sorted(Counter(g.task_names.get(t.task_type, str(t.task_type)) for t in g.tasks).items())),
-            'first_tasks': list(g.first_tasks), 'validation': g.validation,
-            'num_values': len(g.values), 'unresolved_tensors': sorted(g.unresolved),
-            'diagnostics': g.diagnostics, 'metadata': g.metadata, 'sources': g.sources,
-            'allocations': dict(sorted(g.allocations.items())),
-            'operator_edges': g.operator_edges, 'collapsed_graph': collapsed_graph(g),
-            'analysis_kind': analysis_kind(g)}
+def compare(summary, ref):
+    """Count differences against analyze_task_graph.py's tgraph_summary.json."""
+    keys = ("num_tasks", "num_events", "num_first_tasks", "num_tensors_referenced", "tasks_by_type")
+    return {k: {"ours": summary[k], "ref": ref[k]} for k in keys if k in ref and summary[k] != ref[k]}
 
 
-def write_json(path, data):
-    Path(path).write_text(json.dumps(data, indent=2, sort_keys=True) + '\n')
-
-
-def write_graph(g, out_dir):
-    out_dir = Path(out_dir)
-    out_dir.mkdir(parents=True, exist_ok=True)
-    write_json(out_dir / 'graph.json', graph_summary(g))
-    with (out_dir / 'values.csv').open('w', newline='') as f:
-        writer = csv.writer(f, lineterminator='\n')
-        writer.writerow(['value_id', 'tensor', 'partition', 'version', 'range_runs', 'bytes',
-                         'producer_tasks', 'consumer_tasks', 'classification', 'status'])
-        for v in g.values:
-            writer.writerow([v.value_id, v.tensor, v.partition, v.version,
-                             json.dumps(compact_spans(v.spans), separators=(',', ':')), v.nbytes,
-                             ' '.join(map(str, v.producers)), ' '.join(map(str, v.consumers)),
-                             v.classification, v.status])
-
-
-def parser(description=None):
-    p = argparse.ArgumentParser(description=description or __doc__)
-    p.add_argument('run_dir')
-    p.add_argument('out_dir')
-    p.add_argument('--mirage-root', default=os.environ.get('MIRAGE_HOME', 'mirage'))
-    p.add_argument('--guid-map')
-    p.add_argument('--annotated-graph')
-    return p
+def write_values(g, vals, path):
+    with open(path, "w", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(["tensor", "version", "class", "start", "end", "bytes", "num_writers", "num_readers",
+                    "writer_types", "reader_types", "first_write_level", "last_write_level",
+                    "first_read_level", "last_read_level", "flags"])
+        for v in vals:
+            wl = [g.level[t] for t in v.writers]
+            rl = [g.level[t] for t in v.readers]
+            types = lambda ts: ";".join(sorted({g.tasks[t].name for t in ts}))
+            w.writerow([v.tensor, v.version, classify(v.tensor, g.mallocs, True), v.start, v.end, v.nbytes,
+                        len(v.writers), len(v.readers), types(v.writers), types(v.readers),
+                        min(wl, default=""), max(wl, default=""), min(rl, default=""), max(rl, default=""),
+                        ";".join(sorted(v.flags))])
 
 
 def main():
-    args = parser().parse_args()
-    try:
-        graph = load_graph(args.run_dir, args.mirage_root, args.guid_map, args.annotated_graph)
-        write_graph(graph, args.out_dir)
-    except (GraphError, OSError, KeyError, TypeError, json.JSONDecodeError) as exc:
-        raise SystemExit('Graph analysis failed: %s' % exc)
-    print(json.dumps({'tasks': len(graph.tasks), 'events': len(graph.events),
-                      'values': len(graph.values), 'diagnostics': len(graph.diagnostics)}))
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("tgraph_dir")
+    ap.add_argument("--out", required=True, help="tables dir for graph.json and values.csv")
+    ap.add_argument("--check", default=None, help="tgraph_summary.json from analyze_task_graph.py")
+    args = ap.parse_args()
+    g = TaskGraph.load(args.tgraph_dir)
+    vals = g.values()
+    s = summarize(g, vals)
+    s["source"] = os.path.abspath(args.tgraph_dir)
+    if args.check:
+        s["count_check_against"] = os.path.abspath(args.check)
+        s["count_check_diff"] = compare(s, json.load(open(args.check)))
+    os.makedirs(args.out, exist_ok=True)
+    with open(os.path.join(args.out, "graph.json"), "w") as f:
+        json.dump(s, f, indent=2)
+    write_values(g, vals, os.path.join(args.out, "values.csv"))
+    print(json.dumps({k: s[k] for k in ("num_tasks", "num_events", "num_tensors_referenced", "checks",
+                                        "num_values", "value_flags")}, indent=2))
+    if s["checks"]["failures"] or s.get("count_check_diff"):
+        raise SystemExit("tgraph checks FAILED: " + "; ".join(s["checks"]["failures"])
+                         + (f" count diff {s['count_check_diff']}" if s.get("count_check_diff") else ""))
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     main()

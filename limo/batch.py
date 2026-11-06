@@ -8,8 +8,8 @@ import gc
 import json
 from pathlib import Path
 
-from .lifetimes import analyze_lifetimes, write_analysis
-from .tgraph import GraphError, load_graph, strided_spans, write_json
+from .memory.lifetimes import analyze_lifetimes, write_analysis
+from .memory.tgraph import GraphError, load_graph, strided_spans, write_json
 
 DEFAULT_RUNS = ('mpk_8tok', 'mpk_64tok', 'mpk_512tok')
 
@@ -19,7 +19,7 @@ def analyze_experiment(raw_exp, out_exp, mirage_root, runs=DEFAULT_RUNS):
     outcomes = {}
     for run in runs:
         source = raw_exp / 'tgraphs' / run
-        output = out_exp / 'tables' / run
+        output = out_exp / 'tables' / run / 'memory'
         output.mkdir(parents=True, exist_ok=True)
         if not (source / 'task_graph_rank0.json').exists():
             summary = {'schema_version': 1, 'status': 'unavailable',

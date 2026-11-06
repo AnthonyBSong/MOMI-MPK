@@ -1,0 +1,12 @@
+{
+  "iterations": 8296,
+  "compactions": 255,
+  "per_group": [
+    {
+      "allocs": 256,
+      "frees": 256
+    }
+  ],
+  "events": 9063,
+  "log_capacity_events": 16383
+}

@@ -42,6 +42,11 @@ for exp in "$@"; do
       [[ ! -f "$raw_exp/traces/$run/run.log" ]] || LOG=(--run-log "$raw_exp/traces/$run/run.log")
       "$PYTHON_BIN" "$A/analyze_task_graph.py" "$tg" "$exp/tables/$run" "${GUIDS[@]}" "${LOG[@]}" --no-copy-annotations > /dev/null
       echo "tgraph   $run"
+      CHECK=()
+      [[ ! -f "$exp/tables/$run/tgraph_summary.json" ]] || CHECK=(--check "$exp/tables/$run/tgraph_summary.json")
+      (cd "$ROOT" && "$PYTHON_BIN" -m limo.tgraph "$tg" --out "$exp/tables/$run" "${CHECK[@]}" > /dev/null \
+         && "$PYTHON_BIN" -m limo.lifetimes "$tg" --out "$exp/tables/$run" > /dev/null) \
+        && echo "bound    $run" || echo "bound    $run FAILED"
     done
     "$PYTHON_BIN" -m limo.batch "$raw_exp" "$exp" --mirage-root "$MIRAGE_SOURCE"
     for raw in "$raw_exp"/traces/*/profiler_raw.pt; do
@@ -54,6 +59,24 @@ for exp in "$@"; do
       "$PYTHON_BIN" "$A/profile_task_stats.py" "$stem.csv" "$exp/tables/$run" > /dev/null
       echo "profile  $run"
     done
+    # Whole-run profiles and KV logs use the original report table formats.
+    for t in "$exp"/tables/*/; do
+      run=$(basename "$t")
+      [[ -f "$exp/traces/$run/profiler_full.pt" || -f "$t/kv_events.csv" ]] || continue
+      [[ -f "$t/run.json" ]] || continue
+      (cd "$ROOT" && "$PYTHON_BIN" -m limo.trace run "$t" > /dev/null) && echo "trace    $run"
+    done
   fi
   "$PYTHON_BIN" "$A/summarize_runs.py" "$exp" "$exp/tables"
+  if [[ "$MEMORY_ONLY" == 0 ]]; then
+    # Serving-system baselines, when present.
+    if compgen -G "$exp/tables/pt_*" > /dev/null || compgen -G "$exp/tables/vllm_*" > /dev/null \
+       || compgen -G "$exp/tables/mpk_proto_*" > /dev/null; then
+      "$PYTHON_BIN" "$A/compare_baselines.py" "$exp" "$exp/tables" > /dev/null && echo "compare  baseline_comparison.csv"
+    fi
+    # BurstGPT replays and KV policy simulations, when present.
+    if compgen -G "$exp/tables/sim_*" > /dev/null || compgen -G "$exp/tables/replay_*" > /dev/null; then
+      "$PYTHON_BIN" "$A/compare_replays.py" "$exp" "$exp/tables" > /dev/null && echo "compare  replay_comparison.csv"
+    fi
+  fi
 done
