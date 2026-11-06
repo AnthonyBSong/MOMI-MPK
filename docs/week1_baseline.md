@@ -3,6 +3,11 @@
 Owner: Bobby Zhang. This page explains what was set up, what was measured, what the numbers mean, and what does
 not work yet. It is meant to be read on its own.
 
+**Later results (November 4 to 6), in `docs/report/week1/week1_report.pdf`:** the speed-ups below are against the
+demo's unoptimized PyTorch loop; against vLLM, SGLang and PyTorch with fusion and CUDA graphs, MPK is about as fast
+with one request and slower with eight. Batched MPK crashed on the A100 and now runs with a fix in our driver, and
+a second MPK bug makes 64 of every 1,600 output-layer scores wrong.
+
 ## Where everything is
 
 - Result tables (small, in git): `experiments/Qwen3-0.6B_110226/tables/`, `experiments/Qwen3-1.7B_110226/tables/` and

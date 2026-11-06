@@ -72,7 +72,7 @@ KV pools separate allocation policy from pool size.
 ## 2026-11-04: MPK's KV behaviour on BurstGPT traffic is simulated and checked against its KV page log (Bobby Zhang)
 Decision: vLLM and SGLang replay BurstGPT requests on the GPU with each request's own prompt length, output
 length and arrival time. MPK's KV policy (4096-token pages, 16 pages, 8 requests, 8 tokens per step) is replayed
-in a CPU simulator instead, and one real MPK run with its KV page event log on (`mpk_kvlog`) checks the
+in a CPU simulator instead, and one real MPK run with its KV page event log on (run folder `mpk_kvlog`) checks the
 simulator: number of steps, pages per request, when pages are freed.
 Why: MPK has no per-request output length; a request stops only at end-of-sequence or at the kernel-wide maximum
 length, so it cannot reproduce BurstGPT's response lengths. Adding a per-request generation limit would be a
@@ -80,10 +80,10 @@ change on the MPK fork. Simulating the policy keeps the KV analysis possible now
 
 ## 2026-11-04: BurstGPT counts are used as Qwen counts; samples come from the first file; long requests are dropped (Bobby Zhang)
 Decision: BurstGPT's token counts (OpenAI's `cl100k_base`) are used unchanged as Qwen3 token counts. Samples come
-from file 1. Replays drop requests longer than 512 tokens in total (`--fit drop`); `--fit clip` is available.
+from the first of BurstGPT's three files, `BurstGPT_without_fails_1.csv`. Replays drop requests longer than 512 tokens in total (`--fit drop`); `--fit clip` is available.
 Why: measured on the same English text, Qwen3 needs 1.00 to 1.05 times as many tokens as `cl100k_base`
-(Chinese: about 0.63, reported as a sensitivity case because the trace's language mix is unknown). File 1 has
-the longest requests of the three files, so it is the more demanding sample for the KV cache. Dropping keeps
+(Chinese: about 0.63, reported as a sensitivity case because the trace's language mix is unknown). That file has
+the longest requests of the three, so it is the more demanding sample for the KV cache. Dropping keeps
 every replayed request's real length; 512 is the maximum length our MPK runs use.
 
 ## 2026-11-04: Compile and kernel caches live on `$SCRATCH`; weights are compared as parameter bytes (Bobby Zhang)
@@ -99,10 +99,10 @@ build a kernel, so with caches in home every vLLM and SGLang run failed. The che
 time: Qwen3-0.6B's checkpoint holds 1.40 GiB for 1.11 GiB of parameters, which would overstate the weights and
 the bandwidth estimate of vLLM and SGLang by about a quarter.
 
-## 2026-11-04: Batched MPK crashes on the A100; MPK is compared at batch 1 and checked against its KV log with one request (superseded below)
+## 2026-11-04: Batched MPK crashes on the A100; MPK is compared at batch 1 and checked against its KV log with one request (superseded by the entry on the driver-side parameter fix below)
 Decision: MPK enters the baseline comparison at batch 1 only; the batch-8 rows of vLLM and SGLang have no MPK
-counterpart. The KV policy simulator takes its extra cost per token in a step from week 1's profiled 8-token
-prefill step, and is checked against MPK's KV page log on one request (`mpk_kvlog_r1`). The crash goes to the team
+counterpart. The KV policy simulator takes its extra cost per token in a step from week 1's profiled step that
+filled 8 prompt tokens, and is checked against MPK's KV page log on one request (run folder `mpk_kvlog_r1`). The crash goes to the team
 as an MPK problem to report upstream.
 Why: every MPK run with more than one request ends in "CUDA error: an illegal memory access" on the A100-40GB at
 upstream commit 4d09bba, in our driver, in the upstream `demo/qwen3/demo.py`, and in MPK's own batch test
@@ -117,10 +117,12 @@ finishes the request at step 297 with one page, and MPK frees pages one step aft
 Decision: mode `cudagraph` of `scripts/experiments/hf_torch_baseline.py` sets
 `torch._dynamo.config.inline_inbuilt_nn_modules = False`. The first runs, which copied the weights, are kept as
 `pt_cudagraph_weights_copied` (Qwen3-1.7B and 8B).
-Why: torch 2.8's `cudagraphs` backend treats as static only the inputs that AOT autograd lifts. With dynamo
-inlining `nn.Module`s (the default) the weights are ordinary graph inputs, so every replay copies all of them
+Why: torch 2.8's `cudagraphs` backend treats as static only the inputs that AOT autograd (the stage of
+`torch.compile` that captures the graph) lifts out as parameters. With dynamo, `torch.compile`'s tracer, inlining
+`nn.Module`s (the default) the weights are ordinary graph inputs, so every replay copies all of them
 into the graph's buffers. On Qwen3-8B that measured 44.0 ms per token (eager: 39.6) with 30.8 GiB reserved; with
-static weights, 19.1 ms and 15.4 GiB. Mode `fusion_cudagraph` (Inductor) already treats the weights as static.
+static weights, 19.1 ms and 15.4 GiB. Mode `fusion_cudagraph`, which uses Inductor (`torch.compile`'s code generator), already treats the weights as
+static.
 
 ## 2026-11-04: PyTorch modes without CUDA graphs are reported with every run made (Bobby Zhang)
 Decision: eager and fusion keep every run made (the first ones as `pt_<mode>_first`), and every PyTorch mode is
@@ -148,26 +150,32 @@ later ones), found by feeding MPK's outputs back through the PyTorch model; deta
 ## 2026-11-05: The output-layer bug sits in the first 64-column block of each MPK A100 output-layer task (Bobby Zhang)
 Decision: debug the second MPK bug with small header patches that each test one explanation
 (`scripts/experiments/mpk_probes/`, built by `scripts/setup/make_mpk_probe.sh` into `$SCRATCH` and selected per run
-through `MIRAGE_ROOT`, so the shared clone stays unchanged), and with the driver's `--dump-output-layer`, which saves
+through `MIRAGE_ROOT`, the environment variable that tells MPK where its header files are, so the shared clone stays
+unchanged), and with the driver's `--dump-output-layer`, which saves
 the last step's output-layer input, scores and per-task maxima (`configs/system/mpk_output_layer_probe.json`,
 results in `experiments/Qwen3-0.6B_110526/tables/`, checked by `scripts/analysis/check_output_layer_dump.py`).
-Why: in one GPU session (about 7 minutes, Qwen3-0.6B, 8 identical requests) the saved scores showed:
+Why: in one GPU session (about 7 minutes, Qwen3-0.6B, 8 identical requests) the saved scores showed (each of the 8
+rows of the last step belongs to one request):
 - In every row of the last step, the first 64 columns of each output-layer task are wrong (all 96 tasks, except
   in the first row, where the first task's block is right); the other 24 blocks of every task equal PyTorch's
   product of the same input exactly. Only the output-layer tasks write this buffer.
 - The wrong values are not the output layer applied to any input (the best least-squares input leaves 90% of them
   unexplained), not a sum over part of the inner dimension, and not another row's or block's scores. In the
-  padding task, whose weights are all zero so that any product is 0, MPK writes one nonzero value per row in all
+  padding task (the last task, which covers only the columns added to pad the vocabulary from 151,936 to 153,600, so
+  its weights are all zero and any product is 0), MPK writes one nonzero value per row in all
   64 columns. The first block's result is therefore formed from data other than the matrix product.
-- Four explanations are ruled out: a stale L1 copy of the input (input copied past L1), the output layer starting
-  before its input is visible (a 35 us wait first), asynchronous copies left by the worker's previous task (waiting
-  for them first), and a stale L1 copy in the per-task maximum (scores read past L1). Three of these runs give
+- Four explanations are ruled out: a stale copy of the input in the L1 cache, each GPU processor's small cache of
+  recent reads (input copied past the L1 cache), the output layer starting before its input is visible (a
+  35-microsecond wait first), asynchronous copies left by the worker's previous task (waiting
+  for them first), and a stale L1 copy in the per-task maximum (scores read past the L1 cache). Three of these runs give
   last-step scores bit-identical to the unpatched run and the same first 100 tokens of every request, and the
-  unpatched run repeats the 2026-11-04 tokens exactly, so the wrong scores are not a timing race between SMs.
+  unpatched run repeats the tokens of the 2026-11-04 batch-8 run exactly, so the wrong scores are not a timing race
+  between the GPU's processors.
 - Not explained yet: at the last step, the per-task maxima of rows 2 to 8 do not match the scores left in the
   buffer.
 A second GPU session (about 6 minutes, same setup) ran four more probes: writing the result registers straight to
-global memory without the shared-memory accumulator, zeroing the accumulator again right before the result is
+global memory (the GPU's 40 GB) without the shared-memory accumulator (the small on-chip buffer that collects a
+block's result), zeroing the accumulator again right before the result is
 added, computing the first block twice, and clearing all of the task's shared memory before it starts. None of them
 changed the wrong values: all four give last-step scores bit-identical to the unpatched run and the same tokens
 (only the first row's per-task maxima moved, see below; the bit-level comparison of all runs is
@@ -189,10 +197,10 @@ Further checks of the saved data, on the CPU:
   first task, 25.875 against at most 11.19) and point at positions whose final score is right, so the per-task
   maximum read different scores from the ones left in the buffer. The first row's maxima match its scores in all
   but a few tasks, and that number is the only result that changes between runs with the same scores and tokens:
-  0 tasks unpatched, 2 with the input copied past L1 or the 35 us wait, 1 with the first block computed twice, 5
+  0 tasks unpatched, 2 with the input copied past the L1 cache or the 35-microsecond wait, 1 with the first block computed twice, 5
   with shared memory cleared. What the per-task maximum reads therefore depends on timing, while the scores left
   in the buffer do not.
-- The recorded tokens can differ from the ones MPK continues from. In the run with the 35 us wait, request 1
+- The recorded tokens can differ from the ones MPK continues from. In the run with the 35-microsecond wait, request 1
   recorded different tokens at 2 of its 128 positions (its 124th and 127th generated tokens: 1,614 and 44, both in
   a first block, instead of 4,119 and 21,634), yet the last step's input is bit-identical to the unpatched run, so
   MPK continued from the unpatched run's tokens. Comparing MPK runs by their recorded tokens is therefore less

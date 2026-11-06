@@ -37,4 +37,21 @@ for exp in "$@"; do
   if compgen -G "$exp/tables/sim_*" > /dev/null || compgen -G "$exp/tables/replay_*" > /dev/null; then
     python "$A/compare_replays.py" "$exp" "$exp/tables" > /dev/null && echo "compare  replay_comparison.csv"
   fi
+  # Batched MPK (configs/system/mpk_batch_fix.json) next to the protocol runs: time per step with 1 and 8
+  # requests, and which output-layer columns explain MPK's tokens (PyTorch on the CPU, a few minutes).
+  if [[ -f "$exp/tables/fix_b8_128tok/output.json" && -f "$exp/tables/mpk_proto_128tok/output.json" ]]; then
+    [[ -f "$exp/tables/baseline_comparison.csv" ]] && python "$A/mpk_step_time.py" "$exp" > /dev/null \
+      && echo "steps    mpk_step_time.csv"
+    [[ -f "$exp/tables/pt_eager/output.json" ]] && CUDA_VISIBLE_DEVICES= python "$A/check_output_layer.py" "$exp" \
+      > /dev/null && echo "check    output_layer_check"
+  fi
+  # Output-layer probes (configs/system/mpk_output_layer_probe.json): every run that saved its output layer.
+  DUMPS=()
+  for d in "$exp"/traces/*/output_layer_dump.pt; do [[ -f "$d" ]] && DUMPS+=("$(basename "$(dirname "$d")")"); done
+  if (( ${#DUMPS[@]} )); then
+    BASE=()
+    [[ -f "$exp/traces/probe_stock_b8/output_layer_dump.pt" ]] && BASE=(--baseline probe_stock_b8)
+    CUDA_VISIBLE_DEVICES= HF_HUB_OFFLINE=1 python "$A/check_output_layer_dump.py" "$exp" "${DUMPS[@]}" "${BASE[@]}" \
+      | grep VERDICT
+  fi
 done

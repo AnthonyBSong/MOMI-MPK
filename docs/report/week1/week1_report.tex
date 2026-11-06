@@ -45,17 +45,58 @@ protocol against PyTorch with fusion and CUDA graphs, vLLM and SGLang (new secti
   matches it step for step.
 \end{itemize}
 
-\textbf{Update, November 6.} Two short GPU sessions narrowed the output-layer bug down (subsection ``Problem 2''): the wrong scores
+\textbf{Update, November 6.} Two short GPU sessions narrowed the output-layer bug down (subsection ``64 of every 1,600 output-layer scores are wrong''): the wrong scores
 repeat exactly from run to run and are confined to the first 64 columns of each output-layer task, and eight
 explanations are ruled out; the line of code is not found yet. The new section ``Unexpected issues and how much they matter'' lists everything
-that turned up that we did not plan for, whether it is a problem for Limo, and how much it matters.
+that turned up that we did not plan for, whether it is a problem for Limo, and how much it matters, and ``Terms used
+in this report'' explains the technical terms the report uses.
 
 All code, configuration files and result tables are in the Limo repository: scripts under \texttt{scripts/}, results
 under \url{experiments/Qwen3-0.6B_110226/}, \url{experiments/Qwen3-1.7B_110226/} and \url{experiments/Qwen3-8B_110226/}
 (week 1), and \url{experiments/Qwen3-0.6B_110426/}, \url{experiments/Qwen3-1.7B_110426/} and
-\url{experiments/Qwen3-8B_110426/} (baselines). The raw task graphs, generated
+\url{experiments/Qwen3-8B_110426/} (baselines), and \url{experiments/Qwen3-0.6B_110526/} (output-layer probes). The
+raw task graphs, generated
 CUDA code and profiler traces are in the shared clone on Perlmutter, \url{/global/cfs/cdirs/m4999/team16/Limo/experiments/}.
 
+\section{Terms used in this report}
+\begin{table}[H]\centering\footnotesize
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{0.24\linewidth} Y@{}}\toprule
+Term & Meaning \\\midrule
+MPK, megakernel & Mirage Persistent Kernel, the system we study. It runs the whole model as one GPU program that
+stays running and does all the work (a ``megakernel''), instead of launching one GPU program per operation. \\
+Task, task graph, worker & MPK splits every layer into small tasks; for example, one task computes 1,600 of the output
+layer's columns. The task graph lists every task and which tasks must finish before it can start. A worker is one
+of the 96 GPU processors on which MPK runs tasks. \\
+Step, tokens per step & One pass through the whole model. In our runs a step processes at most 8 tokens (MPK's
+\texttt{max\_num\_batched\_tokens} setting), shared by all requests. \\
+Filling the prompt, generating & A request first has all its prompt tokens processed (filling the prompt), then gets
+one new token per step (generating). The time to first token and the time per output token measure the two. \\
+KV cache, page, pool & Attention keeps the keys (K) and values (V) of every earlier token of a request; this memory is
+the KV cache. MPK keeps it in a pool of fixed-size pages, 16 pages of 4,096 tokens in our runs; vLLM uses blocks of
+16 tokens and SGLang single tokens. \\
+Output layer, scores & The last matrix multiplication of the model. It gives one score per vocabulary entry (151,936
+for Qwen3, padded to 153,600 in MPK). With greedy decoding, which we use, the entry with the highest score is the
+next token. \\
+End-of-sequence token & The token with which a model ends its answer. The baseline runs ignore it, so every request
+generates exactly 128 tokens. \\
+bfloat16 & The 16-bit number format the models ship in, 2 bytes per number. Matrix multiplications add up in 32-bit
+precision and store bfloat16 results. \\
+Fusion, CUDA graph & Two PyTorch techniques. Fusion (\texttt{torch.compile}) merges operations into fewer GPU
+programs; a CUDA graph records a step's GPU programs once and replays them with a single launch from the CPU. \\
+Split-KV attention & Spreading one request's keys and values over several GPU processors, so that attention over a
+long context runs in parallel. \\
+Global memory, shared memory, L1 cache, tensor cores & Global memory is the GPU's 40\,GB of memory. Each GPU processor
+also has a small, fast on-chip memory that its threads share (shared memory), a small cache of recent reads (the L1
+cache), and units that multiply small matrices (tensor cores). \\
+Perlmutter, CFS, \texttt{\$SCRATCH} & Perlmutter is the NERSC supercomputer we run on. CFS is its shared project file
+system, which holds the team's repository clone, MPK build and model files; \texttt{\$SCRATCH} is each person's own
+fast storage. \\
+BurstGPT & A trace of real requests to ChatGPT and GPT-4 on Microsoft Azure: the arrival time, prompt length and
+response length of each request. \\\bottomrule
+\end{tabularx}
+\end{table}
+
+\clearpage
 \section{Unexpected issues and how much they matter}
 Seven things turned up that neither the proposal nor the week-1 plan expected. For each, the table says whether it is
 a problem for Limo, what it affects, and how much it matters; the section named in the first column has the details.
@@ -73,12 +114,13 @@ allocates hold no token (``Serving-system baselines'') &
 Not a problem but the opportunity: these are the two largest savings Limo can make, far larger than the 3--4\,MiB of
 intermediate buffers week 1 looked at. Without the duplicated weights, MPK would need about as much memory as vLLM. &
 \textbf{High}: it tells the team where to aim first \\\addlinespace
-Every MPK run with more than one request crashed on the A100 (``Problem 1'') &
+Every MPK run with more than one request crashed on the A100 (``Problems found in MPK on the A100'') &
 It blocked every batch and concurrency experiment. Worked around in our driver and checked: one request gives the
-same tokens at the same speed, and batches complete. MPK itself still needs the fix, about ten lines in its A100 code generator. One request longer than
-4,096 tokens probably crashes the same way; our runs stay below 512, so this is untested. &
-\textbf{High}, but solved for our runs; it matters again for sequences over 4,096 tokens \\\addlinespace
-64 of every 1,600 output-layer scores are wrong (``Problem 2'') &
+same tokens at the same speed, and batches complete. MPK itself still needs the fix, about ten lines in its A100 code generator. Without the fix, one request
+longer than 4,096 tokens would crash the same way; with it, such requests should work, but our runs stay below 512
+tokens, so this is untested. &
+\textbf{High}, but solved for our runs; untested for requests over 4,096 tokens \\\addlinespace
+64 of every 1,600 output-layer scores are wrong (``Problems found in MPK on the A100'') &
 It changes which tokens MPK generates: in a batch of Qwen3-0.6B, requests 2 to 8 each differ from PyTorch at about a
 quarter of their first 100 tokens, mostly where PyTorch writes a comma or a period. Time, memory and KV page results are not
 affected: MPK does the same work whatever tokens it picks, and our runs ignore the end-of-sequence token, so every
@@ -110,7 +152,7 @@ All fixed. They affected only first attempts, which are kept and labeled for com
 \textbf{Low} \\\bottomrule
 \end{tabularx}
 \end{table}
-Two of these need a decision from the team: whether Problem 2 must be fixed before Limo's experiments (only needed if
+Two of these need a decision from the team: whether the output-layer bug must be fixed before Limo's experiments (only needed if
 they depend on which tokens MPK generates, or stop at the end-of-sequence token), and whether results under real
 traffic are shown with MPK's 8-token steps as they are.
 
@@ -239,7 +281,7 @@ PyTorch allocator cache, CUDA library workspace & 0.40 & 0.40 & 1.25 & 1.25 & 1.
 How the rows were obtained:
 \begin{itemize}
 \item The PyTorch rows add up to what PyTorch reports as allocated at the end of the run.
-\item The MPK rows are the sizes of the \texttt{cudaMalloc} calls in the CUDA code MPK generates.
+\item The MPK rows are the sizes of the GPU memory allocations (\texttt{cudaMalloc} calls) in the CUDA code MPK generates.
 \item The last row is the measured total minus everything else.
 \end{itemize}
 The cross-check: MPK's generated code predicts 0.84\,GiB (0.6B), 2.34\,GiB (1.7B) and 9.61\,GiB (8B) more than
@@ -507,15 +549,15 @@ expected; all eight requests match, including the seven MPK moved to other batch
 Both problems below are in upstream MPK, not in our code. The first is understood and worked around; the second is
 narrowed to the first 64 columns of each output-layer task but not yet to a line of code.
 
-\subsection{Problem 1: every run with more than one request crashed}
+\subsection{Every run with more than one request crashed}
 \textbf{What we saw.} Every MPK run with more than one request ended in ``CUDA error: an illegal memory access'': with 2,
 8 or 16 requests, 8 or 16 tokens per step, and 1- or 39-token prompts, in our driver, in the upstream Qwen3 demo and in
 MPK's own batch test. One request always worked. An upstream report from December 2025 shows 16 requests running on
 an A100 with the code of that time, so the crash is a recent regression.
 
 \textbf{Cause.} Each KV page holds 4,096 rows of K followed by 4,096 rows of V, so consecutive K pages are 8,192 rows
-apart (the page stride). The upstream change ``Unified KV Cache Pool for Hybrid KV Specs'' (September 28, 2026) made
-MPK's Python side send the attention task's settings in a new order, with the page stride at position 14. The code
+apart (the page stride). The upstream change ``Unified KV Cache Pool for Hybrid KV Specs'' (September 28, 2026; ``hybrid'' means models
+whose layers keep different kinds of KV cache, which our dense Qwen3 models are not) made MPK's Python side send the attention task's settings in a new order, with the page stride at position 14. The code
 generators for the newer GPUs (Hopper and Blackwell) were updated; the A100 generator still reads the page stride at
 position 10. Its check of the list length is compiled out in release builds, so nothing stopped it. Position 10 now
 holds the normalization epsilon, $10^{-6}$, whose bits read as an integer are 897,988,541; we found that number as the
@@ -527,7 +569,8 @@ the page stride plus the row within the page.}
 \end{figure}
 \textbf{Why one request worked.} Page 0 is at row 0 whatever the stride is, and one request of up to 4,096 tokens needs
 only page 0. The second request gets page 1, which the kernel then looked for 1.8 terabytes past the start of the KV
-pool. (By the same reasoning, one request longer than 4,096 tokens should crash too; our runs never exceeded 512.)
+pool. (By the same reasoning, without the fix one request longer than 4,096 tokens should crash too; our runs never
+exceeded 512 tokens.)
 
 \textbf{Fix and checks.} Our driver (\texttt{scripts/experiments/qwen3\_driver.py}) puts the settings in the order the A100
 generator reads, without changing MPK. The proper fix, about ten lines in MPK's A100 generator
@@ -535,7 +578,7 @@ generator reads, without changing MPK. The proper fix, about ten lines in MPK's 
 exactly the same 100 tokens at the same speed as before (1.755 against 1.748\,ms per token), 2 and 8 requests complete
 for all three models, and the real KV page log with eight requests matches the simulator.
 
-\subsection{Problem 2: 64 of every 1,600 output-layer scores are wrong}
+\subsection{64 of every 1,600 output-layer scores are wrong}
 \textbf{What we saw.} With the crash worked around, the first request of a batch reproduces the single-request tokens
 exactly, but every other request leaves them at the fourth generated token, in all three models: the single request
 writes ``Okay,'' and the others ``Okay so''. This is not rounding noise. The comma's score is ahead by 12.9 (Qwen3-0.6B)
@@ -637,8 +680,8 @@ bug is fixed.
 \begin{table}[H]\centering\small
 \begin{tabularx}{\linewidth}{@{}Y Y Y@{}}\toprule
 Problem & Cause & Effect on the plan \\\midrule
-64 or more tokens per step do not compile on the A100 & MPK's A100 attention task reserves shared memory for every token of a step; above about 48 tokens a \texttt{static\_assert} fails; lowering \texttt{MPK\_MAX\_TOKENS\_PER\_REQUEST} does not help & larger step sizes in the workload matrix can only be analyzed from the generated code \\
-Split-KV attention not supported on the A100 & MPK raises \texttt{Unsupported target CC: 80} & the split-KV scratch idea cannot be measured on our GPU \\
+64 or more tokens per step do not compile on the A100 & MPK's A100 attention task reserves shared memory for every token of a step; above about 48 tokens a compile-time check (\texttt{static\_assert}) fails; lowering MPK's per-request token limit (\texttt{MPK\_MAX\_TOKENS\_PER\_REQUEST}) does not help & larger step sizes in the workload matrix can only be analyzed from the generated code \\
+Split-KV attention not supported on the A100 & MPK raises \texttt{Unsupported target CC: 80} (compute capability 8.0 is the A100) & the split-KV scratch idea cannot be measured on our GPU \\
 Profiling stops after the first step & intended in MPK: with profiling compiled in, every request ends after one step & no profiles of decoding steps for the live-versus-allocated timelines \\
 MPK's profile exporter crashes on the A100 & the scheduler kernel overwrites the worker count in the profiler buffer's header & worked around by \url{scripts/analysis/export_profiler_trace.py} \\\bottomrule
 \end{tabularx}
@@ -665,6 +708,11 @@ vLLM reports its memory use only in its log & memory columns empty & read from t
   wait for the output-layer fix.
 \item The memory question is sharper than expected: MPK is as fast as the best engines with one request, and its cost is
   memory, in duplicated weights and in KV pages that are mostly empty.
+\item All results are for dense models, as the proposal plans: every layer computes every token with all its weights.
+  They do not carry over to mixture-of-experts models, where each token uses only a few of many expert layers and
+  buffers sized for the worst case could leave a larger gap between allocated and used memory. At the MPK commit we
+  use, its expert layers exist only for Hopper and Blackwell GPUs and its expert-routing tasks only for Blackwell, so
+  that case cannot be measured on our A100s.
 \end{itemize}
 
 \section{GPU usage}

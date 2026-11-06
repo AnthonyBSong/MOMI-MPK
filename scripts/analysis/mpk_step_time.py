@@ -1,10 +1,10 @@
 """MPK's time per step with 1 and 8 requests, against vLLM's and SGLang's time per output token.
 
 Requires: Python 3.8+, no GPU, no third-party packages. Usage:
-    python scripts/analysis/mpk_step_time.py <experiments_dir>
-For each model, reads <model>_110426/tables/: the MPK runs mpk_proto_128tok (1 request) and fix_b8_128tok
+    python scripts/analysis/mpk_step_time.py <experiments/<model>_<MMDDYY>> [...]
+For each experiment folder, reads tables/: the MPK runs mpk_proto_128tok (1 request) and fix_b8_128tok
 (8 requests), each 128 tokens after the shared 39-token prompt, and baseline_comparison.csv. Writes
-<model>_110426/tables/mpk_step_time.csv.
+tables/mpk_step_time.csv.
 
 MPK's demo times one whole run. The number of steps that run takes comes from the KV policy simulator of
 scripts/experiments/replay_burstgpt.py (MPK's policy: at most 8 tokens per step, one decode token for every request
@@ -22,7 +22,6 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "experiments"))
 import replay_burstgpt as rb  # noqa: E402
 
-MODELS = ["Qwen3-0.6B", "Qwen3-1.7B", "Qwen3-8B"]
 PROMPT, GEN = 39, 128
 
 
@@ -34,9 +33,8 @@ def steps(n_requests):
 
 
 def main():
-    exp = sys.argv[1]
-    for m in MODELS:
-        t = os.path.join(exp, f"{m}_110426", "tables")
+    for exp in sys.argv[1:]:
+        t = os.path.join(exp, "tables")
         base = {(r["run"], r["batch"]): r for r in csv.DictReader(open(os.path.join(t, "baseline_comparison.csv")))}
         rows = []
         for n, run in ((1, "mpk_proto_128tok"), (8, "fix_b8_128tok")):
@@ -55,8 +53,9 @@ def main():
             w = csv.DictWriter(f, fieldnames=list(rows[0]))
             w.writeheader()
             w.writerows(rows)
-        print(m, [(r["requests"], r["mpk_steps"], r["mpk_ms_per_step"], r["vllm_ms_per_output_token"],
-                   r["sglang_ms_per_output_token"]) for r in rows])
+        print(os.path.basename(os.path.normpath(exp)),
+              [(r["requests"], r["mpk_steps"], r["mpk_ms_per_step"], r["vllm_ms_per_output_token"],
+                r["sglang_ms_per_output_token"]) for r in rows])
 
 
 if __name__ == "__main__":

@@ -1,4 +1,4 @@
-sbatch launchers and run drivers for the workload matrix in configs/. Each run writes to experiments/<model>_<MMDDYY>/<kind>/<run>/ and records run.json.
+GPU launchers and run drivers for the configs in `configs/`. Each run writes to `experiments/<model>_<MMDDYY>/<kind>/<run>/` and records `run.json`.
 
 | File | Does |
 |---|---|
@@ -6,7 +6,7 @@ sbatch launchers and run drivers for the workload matrix in configs/. Each run w
 | `run_config.py <config>` | runs every model and run in a config with the right Python environment; options `--dry-run`, `--harness-dry-run` (validates without a GPU), `--only`, `--models`, `--date`, `--gpu-only`, `--cpu-only`; a per-run time limit kills a hung run with all its child processes |
 | `run_measured.py` | runs the MPK driver inside one Python process and records wall time, PyTorch allocator peaks and GPU-level memory; saves the raw profiler buffer and MPK's tensor guid list |
 | `qwen3_driver.py` | copy of MPK's `demo/qwen3/demo.py` at upstream commit 4d09bba; every difference is listed in its header (profiler buffer size, one synthetic prompt length per request, MPK's KV page event log, the A100 attention parameter fix, the output-layer dump) |
-| `mpk_probes/*.patch` | small patches to MPK's A100 headers that each test one explanation of the wrong output-layer scores (configs/system/mpk_output_layer_probe.json); built with scripts/setup/make_mpk_probe.sh and selected per run through `MIRAGE_ROOT` |
+| `mpk_probes/*.patch` | small patches to MPK's A100 headers that each test one explanation of the wrong output-layer scores (configs/system/mpk_output_layer_probe.json); built with scripts/setup/make_mpk_probe.sh and selected per run through `MIRAGE_ROOT`, the environment variable that tells MPK where its header files are |
 | `baseline_common.py` | the measurement protocol shared by every baseline: the same 39 prompt token ids, greedy decoding, end-of-sequence ignored, 128 generated tokens, time to first token and time per output token measured separately, repeats, one metrics schema; also the synthetic Qwen prompt generator |
 | `hf_torch_baseline.py` | PyTorch ladder on HuggingFace Qwen3 with a static KV cache: eager, fusion only, CUDA graph only, fusion with CUDA graph; `--profile-steps N` adds a profile of N decode steps (GPU operations, launches and GPU time per token; runs `prof_<mode>`, configs/system/baseline_pytorch_profile.json) |
 | `vllm_baseline.py`, `sglang_baseline.py` | vLLM and SGLang under the protocol, batch sizes 1 and 8, in three modes: as shipped, KV pool the size of MPK's, no CUDA graphs |

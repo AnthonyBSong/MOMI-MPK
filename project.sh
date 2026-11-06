@@ -6,6 +6,8 @@
 #        ./project.sh burstgpt         BurstGPT -> Qwen samples and MPK KV policy simulations (login node, no GPU)
 #        ./project.sh baselines        MPK, PyTorch ladder, vLLM, SGLang under one protocol, and the BurstGPT
 #                                      replays on the GPU (1 A100-40GB)
+#        ./project.sh mpk-bugs         the two MPK bugs on the A100: batched-MPK probes and checks, and the
+#                                      output-layer probes (1 A100-40GB, ~40 min) + analysis
 #        ./project.sh analyze <exp...> analysis only, e.g. experiments/Qwen3-0.6B_110226
 # Requires: Perlmutter, SLURM account m4999 (LIMO_ACCOUNT), see scripts/setup/env.sh.
 set -euo pipefail
@@ -40,10 +42,16 @@ case "${1:-}" in
       configs/system/baseline_vllm.json configs/system/baseline_sglang.json configs/workloads/burstgpt_qwen.json
     "$ROOT/scripts/analysis/analyze_experiment.sh" "$ROOT"/experiments/Qwen3-*_"${LIMO_DATE:-$(date +%m%d%y)}"
     ;;
+  mpk-bugs)  # requests a GPU allocation
+    "$ROOT/scripts/setup/make_mpk_probe.sh" --all
+    "$ROOT/scripts/experiments/launch.sh" 00:50:00 \
+      configs/system/mpk_batch_probe.json configs/system/mpk_batch_fix.json configs/system/mpk_output_layer_probe.json
+    "$ROOT/scripts/analysis/analyze_experiment.sh" "$ROOT"/experiments/Qwen3-*_"${LIMO_DATE:-$(date +%m%d%y)}"
+    ;;
   analyze)
     shift
     "$ROOT/scripts/analysis/analyze_experiment.sh" "$@"
     ;;
   *)
-    sed -n '3,10p' "$0"; exit 1 ;;
+    sed -n '3,12p' "$0"; exit 1 ;;
 esac

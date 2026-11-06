@@ -8,8 +8,8 @@ Idempotent machine setup: Perlmutter modules, conda env, clone the MPK team fork
 | `build_mirage.sh` | `pip install -e mirage --no-deps`; reuses an existing build; fails unless both Rust libraries and the runtime library exist |
 | `download_models.sh` | the models listed in `configs/models/*.json` into `$HF_HOME` |
 | `create_baseline_envs.sh [vllm] [sglang]` | separate conda envs (Python 3.12) for the vLLM and SGLang baselines at `$LIMO_ENV_VLLM`, `$LIMO_ENV_SGLANG`, from `requirements-vllm-lock.txt` and `requirements-sglang-lock.txt`; each system pins its own torch build, so it cannot share the MPK env (`./project.sh setup-baselines`) |
-| `make_mpk_probe.sh <probe...>` | a patched copy of MPK's headers for each probe in `scripts/experiments/mpk_probes/` at `$SCRATCH/limo/mpk_probes/<probe>/`, used by setting `MIRAGE_ROOT` to that folder (the shared clone is not touched) |
-| `download_burstgpt.sh [--all]` | the BurstGPT trace into `data/burstgpt/raw/` (file 1, or all three files with `--all`) |
+| `make_mpk_probe.sh <probe...>` or `--all` | a patched copy of MPK's header files for each probe in `scripts/experiments/mpk_probes/` at `$SCRATCH/limo/mpk_probes/<probe>/`, used by setting `MIRAGE_ROOT` (the environment variable that tells MPK where its header files are) to that folder; the shared clone is not touched (`./project.sh mpk-bugs`) |
+| `download_burstgpt.sh [--all]` | the BurstGPT trace into `data/burstgpt/raw/`: the first of its three files, `BurstGPT_without_fails_1.csv`, or all three with `--all` |
 
 On Perlmutter the shared install is `/global/cfs/cdirs/m4999/team16/`: `Limo/` with the built `mirage/` inside, and
 `hf_cache/`. The conda env is per person at `$SCRATCH/limo/envs/mpk`, because importing torch from an env on CFS
