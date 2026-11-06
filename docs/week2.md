@@ -4,6 +4,22 @@ Owner: Anthony Song. Builds on `docs/week1_baseline.md` and the week-1 report (`
 number below cites the result folder it came from or is labeled an estimate. Read `PLANNING.md` 3.1 and 3.3
 first; this page is the concrete week-2 slice of those items plus the BurstGPT replay that feeds 3.2.
 
+## Exact range analysis status, 2026-11-06
+
+The CPU parser, versioned producer/consumer analysis, lifetime sweep, verified analytical pool,
+and summary integration from `memory-analysis` are available under `limo.memory`. See `limo/README.md`
+for commands and formats. Recorded results are in
+`experiments/Qwen3-{0.6B,1.7B,8B}_110226/tables/mpk_{8,64,512}tok/`;
+`experiments/memory_analysis_110526/tables/memory_comparison.csv` combines their summaries.
+New batch outputs go to `tables/<run>/memory/`, preserving the report pipeline's table formats.
+Representative figures are under `figures/week2/Qwen3-0.6B/`, with DOT and figure manifests in the
+corresponding experiment's `graphs/` directory. Detailed range/version CSVs are regenerable and ignored.
+
+`docs/instrumentation.md` records the independent instrumentation proposal; the implemented fork,
+GPU runs, profiler/KV parsing and BurstGPT replay are described in section 0 below. The CPU live-byte
+curve is an ASAP schedule result, not an arbitrary-schedule bound or measured timeline. The recorded
+T=64/512 results from the week-1 A100 baseline are static-only.
+
 ## 0. Status and results (2026-11-05, Anthony Song)
 
 Everything in sections 2 to 4 is done, including the fork commits planned for week 3 (2.5.1 to 2.5.3 and 2.5.6) and

@@ -2,7 +2,8 @@
 
 Requires: Python 3.8+, no GPU. Usage:
     python summarize_runs.py <experiments/<model>_<MMDDYY>> <out_dir>
-Reads tables/<run>/{run.json, metrics.json, output.json, tgraph_summary.json, profile_summary.json};
+Reads tables/<run>/{run.json, metrics.json, output.json, tgraph_summary.json, profile_summary.json}
+and memory/memory_summary.json (falling back to memory_summary.json for older outputs);
 writes <out_dir>/summary.csv and prints it as a Markdown table.
 """
 import argparse
@@ -69,6 +70,14 @@ def main():
                        dead_buffers=" ".join(tg["dead_buffers"]),
                        ag_layers=tg.get("annotated_graph", {}).get("layers", ""),
                        ag_edges=tg.get("annotated_graph", {}).get("edges", ""))
+        memory = load(os.path.join(d, "memory", "memory_summary.json")) or load(os.path.join(d, "memory_summary.json"))
+        row.update(memory_analysis_status=memory.get("status", "unavailable"),
+                   memory_analysis_kind=memory.get("analysis_kind", ""),
+                   intermediate_allocation_bytes=memory.get("total_intermediate_allocation_bytes", ""),
+                   eligible_allocation_bytes=memory.get("eligible_allocation_bytes", ""),
+                   asap_peak_live_bytes=memory.get("asap_peak_live_bytes", ""),
+                   greedy_pool_bytes=memory.get("greedy_pool_bytes", ""),
+                   memory_analysis_reason=memory.get("reason", ""))
         if pr:
             row.update(prof_steps=pr["steps"], prof_span_ms=pr["span_ms"],
                        prof_paired_events=pr["paired_events"])
@@ -77,7 +86,7 @@ def main():
     cols = list(dict.fromkeys(k for r in rows for k in r))
     os.makedirs(args.out_dir, exist_ok=True)
     with open(os.path.join(args.out_dir, "summary.csv"), "w", newline="") as f:
-        w = csv.DictWriter(f, fieldnames=cols)
+        w = csv.DictWriter(f, fieldnames=cols, lineterminator='\n')
         w.writeheader()
         w.writerows(rows)
     print("| " + " | ".join(cols) + " |\n|" + "---|" * len(cols))

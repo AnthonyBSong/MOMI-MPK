@@ -68,3 +68,7 @@ conda/
 data/burstgpt/raw/
 !data/burstgpt/qwen/*.csv
 data/**/*.zip
+
+# Regenerable range/version inventories (large for T=512); retain compact summaries and curves.
+experiments/**/tables/**/values.csv
+experiments/**/tables/**/lifetimes.csv

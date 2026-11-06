@@ -212,3 +212,31 @@ generated code is the upstream code. The passes in the profile and in the KV log
 Decision: a value is one write version of a (tensor, byte range); two values may share storage only if every access
 of one reaches every access of the other in the task DAG, never from observed trace order (restates PLANNING 3.6).
 Why: MPK reuses one buffer per role across all layers; tasks run in parallel (Lamprou et al.).
+
+## 2026-11-05: Versioned range analysis and reachability-only placement
+Decision: identify intermediate values by base storage, exact strided regions and write version. Group
+spatial regions with identical task-access sets, while preserving their exact disjoint byte spans. Attach
+readers to their latest reachable writer. Exclude unresolved bases rather than using task numbering or
+an observed trace to infer dependencies. Perform pooling at base-allocation granularity, with every
+shared pair verified using DAG reachability. No CUDA allocations are rewritten in this change.
+Why: the same role buffer is reused across transformer layers, and a tiled access's bounding extent can
+include holes belonging to other tasks. Both whole-buffer lifetimes and bounding-range alias checks can
+misrepresent values. A valid topological ordering alone does not prove safety under parallel execution.
+
+## 2026-11-05: ASAP peaks are schedule results; instrumentation remains a separate fork design
+Decision: label the level sweep as a peak under an ASAP level schedule, distinct from a runtime or
+arbitrary-schedule bound. Classify T=64/512 on A100 as static-only analysis. Keep detailed version/lifetime
+CSVs regenerable and ignored; retain compact summaries, curves and plans. DOT goes to experiment outputs,
+PDF/PNG to figures. The original profiler proposal is in `docs/instrumentation.md`; this CPU analysis adds no fork changes.
+Why: task overlap can differ from level scheduling. Accurate wall-clock joins need full task identity,
+complete multi-step profiles and unambiguous timer epochs. The existing worker counter includes completion
+bookkeeping, and scheduler instrumentation currently omits nonzero warps; runtime validation must
+account for both. Large-token range inventories exceed the repository's small-table convention.
+
+
+## 2026-11-06: Preserve both analysis interfaces when merging memory-analysis
+Decision: retain the report's `limo.tgraph`, `limo.lifetimes` and `week2_graphs.py` interfaces. Place
+the independently developed exact-range parser and planner under `limo.memory`, with `memory_graphs.py`
+for their figures and `tables/<run>/memory/` for batch outputs.
+Why: the graph classes, value semantics, CLI arguments and CSV/JSON schemas differ. Keeping explicit
+module and output boundaries preserves both sets of callers and recorded results without mixing formats.

@@ -1,0 +1,127 @@
+{
+  "alignment_bytes": 256,
+  "allocations": {
+    "argmax_in": {
+      "bytes": 19660800,
+      "offset": 0
+    },
+    "argmax_part_index": {
+      "bytes": 49152,
+      "offset": 19922944
+    },
+    "argmax_part_value": {
+      "bytes": 12288,
+      "offset": 19972096
+    },
+    "attn_in": {
+      "bytes": 524288,
+      "offset": 0
+    },
+    "attn_out": {
+      "bytes": 262144,
+      "offset": 524288
+    },
+    "attn_proj_out": {
+      "bytes": 262144,
+      "offset": 2359296
+    },
+    "embed_out": {
+      "bytes": 262144,
+      "offset": 786432
+    },
+    "mlp_mid": {
+      "bytes": 1572864,
+      "offset": 0
+    },
+    "mlp_out": {
+      "bytes": 262144,
+      "offset": 786432
+    },
+    "rmsnorm_out": {
+      "bytes": 262144,
+      "offset": 19660800
+    },
+    "silu_mul_out": {
+      "bytes": 786432,
+      "offset": 1572864
+    }
+  },
+  "analysis_only": true,
+  "may_overlap": {
+    "argmax_in": [
+      "argmax_part_index",
+      "argmax_part_value",
+      "rmsnorm_out"
+    ],
+    "argmax_part_index": [
+      "argmax_in",
+      "argmax_part_value",
+      "rmsnorm_out"
+    ],
+    "argmax_part_value": [
+      "argmax_in",
+      "argmax_part_index",
+      "rmsnorm_out"
+    ],
+    "attn_in": [
+      "attn_out",
+      "embed_out",
+      "mlp_out",
+      "rmsnorm_out"
+    ],
+    "attn_out": [
+      "attn_in",
+      "attn_proj_out",
+      "embed_out",
+      "mlp_out",
+      "rmsnorm_out"
+    ],
+    "attn_proj_out": [
+      "attn_out",
+      "embed_out",
+      "mlp_mid",
+      "mlp_out",
+      "rmsnorm_out",
+      "silu_mul_out"
+    ],
+    "embed_out": [
+      "attn_in",
+      "attn_out",
+      "attn_proj_out",
+      "rmsnorm_out"
+    ],
+    "mlp_mid": [
+      "attn_proj_out",
+      "rmsnorm_out",
+      "silu_mul_out"
+    ],
+    "mlp_out": [
+      "attn_in",
+      "attn_out",
+      "attn_proj_out",
+      "rmsnorm_out",
+      "silu_mul_out"
+    ],
+    "rmsnorm_out": [
+      "argmax_in",
+      "argmax_part_index",
+      "argmax_part_value",
+      "attn_in",
+      "attn_out",
+      "attn_proj_out",
+      "embed_out",
+      "mlp_mid",
+      "mlp_out",
+      "silu_mul_out"
+    ],
+    "silu_mul_out": [
+      "attn_proj_out",
+      "mlp_mid",
+      "mlp_out",
+      "rmsnorm_out"
+    ]
+  },
+  "pool_bytes": 19984384,
+  "schema_version": 1,
+  "verified": true
+}

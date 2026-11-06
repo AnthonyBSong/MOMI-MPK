@@ -114,6 +114,8 @@ def main():
     ap.add_argument("out_dir")
     ap.add_argument("--run-log", default=None)
     ap.add_argument("--guid-map", default=None)
+    ap.add_argument("--no-copy-annotations", action="store_true",
+                    help="read annotations from run log without writing to raw inputs")
     args = ap.parse_args()
     guid_names = json.load(open(args.guid_map)) if args.guid_map else {}
     name_guids = collections.defaultdict(list)
@@ -171,10 +173,10 @@ def main():
             "max_seq_length", "max_num_batched_requests", "max_num_batched_tokens",
             "max_num_pages", "page_size", "cuda_cc") if k in meta}
     dump = extract_annotated_graph(args.run_log) if args.run_log else ""
-    if dump:
+    if dump and not args.no_copy_annotations:
         with open(os.path.join(d, "annotated_graph.txt"), "w") as f:
             f.write(dump)
-    elif os.path.exists(os.path.join(d, "annotated_graph.txt")):
+    elif not dump and os.path.exists(os.path.join(d, "annotated_graph.txt")):
         dump = open(os.path.join(d, "annotated_graph.txt")).read()
     if dump:
         write_edges(dump, guid_names, os.path.join(args.out_dir, "annotated_edges.csv"))

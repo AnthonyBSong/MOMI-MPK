@@ -1,0 +1,46 @@
+{
+  "command": [
+    "python",
+    "scripts/analysis/compare_memory.py",
+    "experiments",
+    "experiments/memory_analysis_110526/tables"
+  ],
+  "inputs": [
+    {
+      "path": "/global/u2/a/akl72/proj/Limo/experiments/Qwen3-0.6B_110226/tables/mpk_8tok/memory_summary.json",
+      "sha256": "9d68141e79f30c0af75a89c5c81b987cdc427811348f819bc8a1c574440068f9"
+    },
+    {
+      "path": "/global/u2/a/akl72/proj/Limo/experiments/Qwen3-0.6B_110226/tables/mpk_64tok/memory_summary.json",
+      "sha256": "0ccf47c2f158120b50c8eeaf3bbd461f7f05b170d2a4294709b8d44d94ed7a28"
+    },
+    {
+      "path": "/global/u2/a/akl72/proj/Limo/experiments/Qwen3-0.6B_110226/tables/mpk_512tok/memory_summary.json",
+      "sha256": "584a57a165219bb5b7a906d9408ceb3a46e4b8db0bd2a403b7e78c87e37475e8"
+    },
+    {
+      "path": "/global/u2/a/akl72/proj/Limo/experiments/Qwen3-1.7B_110226/tables/mpk_8tok/memory_summary.json",
+      "sha256": "9d9f86bc96940002b2fbed42c9ff62683119cfb5bac034456c57ea2ef80d568d"
+    },
+    {
+      "path": "/global/u2/a/akl72/proj/Limo/experiments/Qwen3-1.7B_110226/tables/mpk_64tok/memory_summary.json",
+      "sha256": "d9289a03d6a469dc1a6fd85f3e466618b063a327efa445f34a913f271ceaab8b"
+    },
+    {
+      "path": "/global/u2/a/akl72/proj/Limo/experiments/Qwen3-1.7B_110226/tables/mpk_512tok/memory_summary.json",
+      "sha256": "e04265c2186c31c064b2547f86343e787b46eb0715e71b6a69736358880c89ea"
+    },
+    {
+      "path": "/global/u2/a/akl72/proj/Limo/experiments/Qwen3-8B_110226/tables/mpk_8tok/memory_summary.json",
+      "sha256": "bbd82decac4361b27c50f4f4b65e18b2fd23211c6eeba16f6e70d1e82d156c86"
+    },
+    {
+      "path": "/global/u2/a/akl72/proj/Limo/experiments/Qwen3-8B_110226/tables/mpk_64tok/memory_summary.json",
+      "sha256": "fb677d6926975ac74c23f4b6477b2769406da0d40ff8ce65ce8b6557ff16b460"
+    },
+    {
+      "path": "/global/u2/a/akl72/proj/Limo/experiments/Qwen3-8B_110226/tables/mpk_512tok/memory_summary.json",
+      "sha256": "3ef91afa7871f46f6ca159a9a62d076c7fa8fd88d8afcda4540c5cf8468d5cd3"
+    }
+  ]
+}
