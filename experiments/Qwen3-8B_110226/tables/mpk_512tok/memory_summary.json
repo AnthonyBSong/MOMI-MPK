@@ -1,0 +1,431 @@
+{
+  "alignment_bytes": 256,
+  "analysis_kind": "static_only",
+  "asap_peak_is_runtime_bound": false,
+  "asap_peak_label": "peak live bytes under an ASAP level schedule (resolved intermediate storage only)",
+  "asap_peak_level": 291,
+  "asap_peak_live_bytes": 161480704,
+  "diagnostic_count": 0,
+  "eligible_allocation_bytes": 222789632,
+  "excluded_allocations": [
+    {
+      "bytes": 4194304,
+      "reason": "unused",
+      "tensor": "all_reduce_buf"
+    },
+    {
+      "bytes": 4194304,
+      "reason": "unused",
+      "tensor": "attn_allreduce_out"
+    },
+    {
+      "bytes": 8388608,
+      "reason": "unused",
+      "tensor": "attn_out_tmp"
+    },
+    {
+      "bytes": 201326592,
+      "reason": "shuffled_weight_copy",
+      "tensor": "layer_0_gatedup_proj"
+    },
+    {
+      "bytes": 50331648,
+      "reason": "shuffled_weight_copy",
+      "tensor": "layer_0_qkv_proj"
+    },
+    {
+      "bytes": 201326592,
+      "reason": "shuffled_weight_copy",
+      "tensor": "layer_10_gatedup_proj"
+    },
+    {
+      "bytes": 50331648,
+      "reason": "shuffled_weight_copy",
+      "tensor": "layer_10_qkv_proj"
+    },
+    {
+      "bytes": 201326592,
+      "reason": "shuffled_weight_copy",
+      "tensor": "layer_11_gatedup_proj"
+    },
+    {
+      "bytes": 50331648,
+      "reason": "shuffled_weight_copy",
+      "tensor": "layer_11_qkv_proj"
+    },
+    {
+      "bytes": 201326592,
+      "reason": "shuffled_weight_copy",
+      "tensor": "layer_12_gatedup_proj"
+    },
+    {
+      "bytes": 50331648,
+      "reason": "shuffled_weight_copy",
+      "tensor": "layer_12_qkv_proj"
+    },
+    {
+      "bytes": 201326592,
+      "reason": "shuffled_weight_copy",
+      "tensor": "layer_13_gatedup_proj"
+    },
+    {
+      "bytes": 50331648,
+      "reason": "shuffled_weight_copy",
+      "tensor": "layer_13_qkv_proj"
+    },
+    {
+      "bytes": 201326592,
+      "reason": "shuffled_weight_copy",
+      "tensor": "layer_14_gatedup_proj"
+    },
+    {
+      "bytes": 50331648,
+      "reason": "shuffled_weight_copy",
+      "tensor": "layer_14_qkv_proj"
+    },
+    {
+      "bytes": 201326592,
+      "reason": "shuffled_weight_copy",
+      "tensor": "layer_15_gatedup_proj"
+    },
+    {
+      "bytes": 50331648,
+      "reason": "shuffled_weight_copy",
+      "tensor": "layer_15_qkv_proj"
+    },
+    {
+      "bytes": 201326592,
+      "reason": "shuffled_weight_copy",
+      "tensor": "layer_16_gatedup_proj"
+    },
+    {
+      "bytes": 50331648,
+      "reason": "shuffled_weight_copy",
+      "tensor": "layer_16_qkv_proj"
+    },
+    {
+      "bytes": 201326592,
+      "reason": "shuffled_weight_copy",
+      "tensor": "layer_17_gatedup_proj"
+    },
+    {
+      "bytes": 50331648,
+      "reason": "shuffled_weight_copy",
+      "tensor": "layer_17_qkv_proj"
+    },
+    {
+      "bytes": 201326592,
+      "reason": "shuffled_weight_copy",
+      "tensor": "layer_18_gatedup_proj"
+    },
+    {
+      "bytes": 50331648,
+      "reason": "shuffled_weight_copy",
+      "tensor": "layer_18_qkv_proj"
+    },
+    {
+      "bytes": 201326592,
+      "reason": "shuffled_weight_copy",
+      "tensor": "layer_19_gatedup_proj"
+    },
+    {
+      "bytes": 50331648,
+      "reason": "shuffled_weight_copy",
+      "tensor": "layer_19_qkv_proj"
+    },
+    {
+      "bytes": 201326592,
+      "reason": "shuffled_weight_copy",
+      "tensor": "layer_1_gatedup_proj"
+    },
+    {
+      "bytes": 50331648,
+      "reason": "shuffled_weight_copy",
+      "tensor": "layer_1_qkv_proj"
+    },
+    {
+      "bytes": 201326592,
+      "reason": "shuffled_weight_copy",
+      "tensor": "layer_20_gatedup_proj"
+    },
+    {
+      "bytes": 50331648,
+      "reason": "shuffled_weight_copy",
+      "tensor": "layer_20_qkv_proj"
+    },
+    {
+      "bytes": 201326592,
+      "reason": "shuffled_weight_copy",
+      "tensor": "layer_21_gatedup_proj"
+    },
+    {
+      "bytes": 50331648,
+      "reason": "shuffled_weight_copy",
+      "tensor": "layer_21_qkv_proj"
+    },
+    {
+      "bytes": 201326592,
+      "reason": "shuffled_weight_copy",
+      "tensor": "layer_22_gatedup_proj"
+    },
+    {
+      "bytes": 50331648,
+      "reason": "shuffled_weight_copy",
+      "tensor": "layer_22_qkv_proj"
+    },
+    {
+      "bytes": 201326592,
+      "reason": "shuffled_weight_copy",
+      "tensor": "layer_23_gatedup_proj"
+    },
+    {
+      "bytes": 50331648,
+      "reason": "shuffled_weight_copy",
+      "tensor": "layer_23_qkv_proj"
+    },
+    {
+      "bytes": 201326592,
+      "reason": "shuffled_weight_copy",
+      "tensor": "layer_24_gatedup_proj"
+    },
+    {
+      "bytes": 50331648,
+      "reason": "shuffled_weight_copy",
+      "tensor": "layer_24_qkv_proj"
+    },
+    {
+      "bytes": 201326592,
+      "reason": "shuffled_weight_copy",
+      "tensor": "layer_25_gatedup_proj"
+    },
+    {
+      "bytes": 50331648,
+      "reason": "shuffled_weight_copy",
+      "tensor": "layer_25_qkv_proj"
+    },
+    {
+      "bytes": 201326592,
+      "reason": "shuffled_weight_copy",
+      "tensor": "layer_26_gatedup_proj"
+    },
+    {
+      "bytes": 50331648,
+      "reason": "shuffled_weight_copy",
+      "tensor": "layer_26_qkv_proj"
+    },
+    {
+      "bytes": 201326592,
+      "reason": "shuffled_weight_copy",
+      "tensor": "layer_27_gatedup_proj"
+    },
+    {
+      "bytes": 50331648,
+      "reason": "shuffled_weight_copy",
+      "tensor": "layer_27_qkv_proj"
+    },
+    {
+      "bytes": 201326592,
+      "reason": "shuffled_weight_copy",
+      "tensor": "layer_28_gatedup_proj"
+    },
+    {
+      "bytes": 50331648,
+      "reason": "shuffled_weight_copy",
+      "tensor": "layer_28_qkv_proj"
+    },
+    {
+      "bytes": 201326592,
+      "reason": "shuffled_weight_copy",
+      "tensor": "layer_29_gatedup_proj"
+    },
+    {
+      "bytes": 50331648,
+      "reason": "shuffled_weight_copy",
+      "tensor": "layer_29_qkv_proj"
+    },
+    {
+      "bytes": 201326592,
+      "reason": "shuffled_weight_copy",
+      "tensor": "layer_2_gatedup_proj"
+    },
+    {
+      "bytes": 50331648,
+      "reason": "shuffled_weight_copy",
+      "tensor": "layer_2_qkv_proj"
+    },
+    {
+      "bytes": 201326592,
+      "reason": "shuffled_weight_copy",
+      "tensor": "layer_30_gatedup_proj"
+    },
+    {
+      "bytes": 50331648,
+      "reason": "shuffled_weight_copy",
+      "tensor": "layer_30_qkv_proj"
+    },
+    {
+      "bytes": 201326592,
+      "reason": "shuffled_weight_copy",
+      "tensor": "layer_31_gatedup_proj"
+    },
+    {
+      "bytes": 50331648,
+      "reason": "shuffled_weight_copy",
+      "tensor": "layer_31_qkv_proj"
+    },
+    {
+      "bytes": 201326592,
+      "reason": "shuffled_weight_copy",
+      "tensor": "layer_32_gatedup_proj"
+    },
+    {
+      "bytes": 50331648,
+      "reason": "shuffled_weight_copy",
+      "tensor": "layer_32_qkv_proj"
+    },
+    {
+      "bytes": 201326592,
+      "reason": "shuffled_weight_copy",
+      "tensor": "layer_33_gatedup_proj"
+    },
+    {
+      "bytes": 50331648,
+      "reason": "shuffled_weight_copy",
+      "tensor": "layer_33_qkv_proj"
+    },
+    {
+      "bytes": 201326592,
+      "reason": "shuffled_weight_copy",
+      "tensor": "layer_34_gatedup_proj"
+    },
+    {
+      "bytes": 50331648,
+      "reason": "shuffled_weight_copy",
+      "tensor": "layer_34_qkv_proj"
+    },
+    {
+      "bytes": 201326592,
+      "reason": "shuffled_weight_copy",
+      "tensor": "layer_35_gatedup_proj"
+    },
+    {
+      "bytes": 50331648,
+      "reason": "shuffled_weight_copy",
+      "tensor": "layer_35_qkv_proj"
+    },
+    {
+      "bytes": 201326592,
+      "reason": "shuffled_weight_copy",
+      "tensor": "layer_3_gatedup_proj"
+    },
+    {
+      "bytes": 50331648,
+      "reason": "shuffled_weight_copy",
+      "tensor": "layer_3_qkv_proj"
+    },
+    {
+      "bytes": 201326592,
+      "reason": "shuffled_weight_copy",
+      "tensor": "layer_4_gatedup_proj"
+    },
+    {
+      "bytes": 50331648,
+      "reason": "shuffled_weight_copy",
+      "tensor": "layer_4_qkv_proj"
+    },
+    {
+      "bytes": 201326592,
+      "reason": "shuffled_weight_copy",
+      "tensor": "layer_5_gatedup_proj"
+    },
+    {
+      "bytes": 50331648,
+      "reason": "shuffled_weight_copy",
+      "tensor": "layer_5_qkv_proj"
+    },
+    {
+      "bytes": 201326592,
+      "reason": "shuffled_weight_copy",
+      "tensor": "layer_6_gatedup_proj"
+    },
+    {
+      "bytes": 50331648,
+      "reason": "shuffled_weight_copy",
+      "tensor": "layer_6_qkv_proj"
+    },
+    {
+      "bytes": 201326592,
+      "reason": "shuffled_weight_copy",
+      "tensor": "layer_7_gatedup_proj"
+    },
+    {
+      "bytes": 50331648,
+      "reason": "shuffled_weight_copy",
+      "tensor": "layer_7_qkv_proj"
+    },
+    {
+      "bytes": 201326592,
+      "reason": "shuffled_weight_copy",
+      "tensor": "layer_8_gatedup_proj"
+    },
+    {
+      "bytes": 50331648,
+      "reason": "shuffled_weight_copy",
+      "tensor": "layer_8_qkv_proj"
+    },
+    {
+      "bytes": 201326592,
+      "reason": "shuffled_weight_copy",
+      "tensor": "layer_9_gatedup_proj"
+    },
+    {
+      "bytes": 50331648,
+      "reason": "shuffled_weight_copy",
+      "tensor": "layer_9_qkv_proj"
+    },
+    {
+      "bytes": 131072,
+      "reason": "unused",
+      "tensor": "lse"
+    },
+    {
+      "bytes": 4194304,
+      "reason": "unused",
+      "tensor": "mlp_final"
+    }
+  ],
+  "greedy_pool_bytes": 161972224,
+  "num_intermediate_values": 2438656,
+  "num_pool_allocations": 11,
+  "pool_verified": true,
+  "schema_version": 1,
+  "sources": {
+    "annotated_graph": {
+      "path": "/global/cfs/cdirs/m4999/team16/Limo/experiments/Qwen3-8B_110226/tgraphs/mpk_512tok/annotated_graph.txt",
+      "sha256": "426b2195932e8f588811d663fbd9397330ca43a122c46139b5c4cdfbce328328"
+    },
+    "cuda": {
+      "path": "/global/cfs/cdirs/m4999/team16/Limo/experiments/Qwen3-8B_110226/tgraphs/mpk_512tok/test_rank0.cu",
+      "sha256": "14fe29a8856939b786749404f4ff5da8736fbca78d7b24ca0e02e6f1a199e79d"
+    },
+    "guids": {
+      "path": "/global/cfs/cdirs/m4999/team16/Limo/experiments/Qwen3-8B_110226/tables/mpk_8tok_guids/tensor_guids.json",
+      "sha256": "74bac1ea7944fd79985b3104f3b3c402cb0360e66c4884a5af12ba649639e605"
+    },
+    "header": {
+      "path": "/global/cfs/cdirs/m4999/team16/Limo/mirage/include/mirage/persistent_kernel/runtime_header.h",
+      "sha256": "1f261b1779ef5ac8680463d5d3ca813097be37d77a164ccefed55d0c81373635"
+    },
+    "run_record": {
+      "path": "/global/cfs/cdirs/m4999/team16/Limo/experiments/Qwen3-8B_110226/tables/mpk_512tok/run.json",
+      "sha256": "a804bfcbafe394b56fbe8b03e5558dd9a599b7e59bf0bb6c178ec43478525698"
+    },
+    "task_graph": {
+      "path": "/global/cfs/cdirs/m4999/team16/Limo/experiments/Qwen3-8B_110226/tgraphs/mpk_512tok/task_graph_rank0.json",
+      "sha256": "84582c82f59e451799569a420f72be7193aaef80a9328c20f0425020dfa0a2c9"
+    }
+  },
+  "status": "ok",
+  "total_intermediate_allocation_bytes": 243892224,
+  "unresolved_tensors": []
+}

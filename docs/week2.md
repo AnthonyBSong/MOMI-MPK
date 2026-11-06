@@ -4,6 +4,20 @@ Owner: Anthony Song. Builds on `docs/week1_baseline.md` and the week-1 report (`
 number below cites the result folder it came from or is labeled an estimate. Read `PLANNING.md` 3.1 and 3.3
 first; this page is the concrete week-2 slice of those items plus the BurstGPT replay that feeds 3.2.
 
+## Implementation status, 2026-11-05
+
+The CPU parser, versioned producer/consumer analysis, lifetime sweep, verified analytical pool,
+and summary integration are implemented. See `limo/README.md` for reproducible commands and formats.
+Results are `experiments/Qwen3-{0.6B,1.7B,8B}_110226/tables/mpk_{8,64,512}tok/`;
+`experiments/memory_analysis_110526/tables/memory_comparison.csv` combines their compact summaries.
+Representative figures are under `figures/week2/Qwen3-0.6B/`, with DOT and figure manifests in the
+corresponding experiment's `graphs/` directory. Detailed range/version CSVs are regenerable and ignored.
+
+The instrumentation design is complete in `docs/instrumentation.md`; it supersedes the preliminary
+instrumentation sketch below. Fork implementation, GPU validation, profiler/KV trace parsing and BurstGPT
+replay remain separate work. The CPU live-byte curve is an ASAP schedule result, not an arbitrary-schedule
+bound or measured timeline. T=64/512 remain static-only on the current A100 baseline.
+
 ## 1. What week 1 left undone
 
 Everything in the proposal's week-1 column is done (report, "Completion checklist"). What the report and the
@@ -43,8 +57,8 @@ What the JSON holds (from `src/kernel/runtime.cc`, the `json_task` block):
   950 = fp32, 965 = int64; table in MPK's `scripts/parse_task_graph.py`), `dims`, `strides`.
 - `all_events[i]`: `event_type`, `num_triggers`, `first_task_id`, `last_task_id`.
 - `first_tasks`: the task ids launched at the start of each step.
-- event and task ids carry the GPU id in the high 32 bits; the index is `id & 0xffffffff` (MPK's
-  `display_task_graph.py` does this). The invalid id is `0xfffffffe` in the low bits.
+- runtime task IDs carry iteration in the high 32 bits; event IDs carry owner/tag fields above the
+  low 32-bit index. Preserve raw IDs and use the full invalid sentinels from `runtime_header.h`.
 
 Build in this order:
 1. **Decode** tasks and events into dataclasses; map type numbers to names from `runtime_header.h` the way
@@ -81,7 +95,7 @@ T=8 (`experiments/Qwen3-0.6B_110226/tables/mpk_8tok/tgraph_summary.json`); 14,31
   `sum of cudaMalloc | peak live | pooled`, per model and T, from the existing 9 task graphs. No GPU.
 - Exclude weights, KV views, shuffled copies and the five dead buffers from the pool; list them separately.
 
-### 2.3 Visualizations: `scripts/figure-gen/week2_graphs.py` writing `.dot` and `.pdf` into `figures/week2/`
+### 2.3 Visualizations: `scripts/figure-gen/week2_graphs.py` writing DOT into experiment `graphs/` and PDF/PNG into `figures/week2/`
 
 Graphviz is the right tool for the operator graph and a collapsed task graph; use matplotlib for lifetimes.
 - **Operator graph** from `annotated_edges.csv` + `tensors.csv`: 229 nodes (293 for 8B), nodes colored by

@@ -55,3 +55,23 @@ the profiler buffer's header. The scheduler overwrites the worker count, so MPK'
 `KeyError((12, 0))` on every run. The proper fix belongs in the GPU code: give the scheduler its own header or
 buffer region. It is a good candidate for a fork commit together with the planned change that records each task's
 id in the profiler.
+
+## 2026-11-05: Versioned range analysis and reachability-only placement
+Decision: identify intermediate values by base storage, exact strided regions and write version. Group
+spatial regions with identical task-access sets, while preserving their exact disjoint byte spans. Attach
+readers to their latest reachable writer. Exclude unresolved bases rather than using task numbering or
+an observed trace to infer dependencies. Perform pooling at base-allocation granularity, with every
+shared pair verified using DAG reachability. No CUDA allocations are rewritten in this change.
+Why: the same role buffer is reused across transformer layers, and a tiled access's bounding extent can
+include holes belonging to other tasks. Both whole-buffer lifetimes and bounding-range alias checks can
+misrepresent values. A valid topological ordering alone does not prove safety under parallel execution.
+
+## 2026-11-05: ASAP peaks are schedule results; instrumentation remains a separate fork design
+Decision: label the level sweep as a peak under an ASAP level schedule, distinct from a runtime or
+arbitrary-schedule bound. Classify T=64/512 on A100 as static-only analysis. Keep detailed version/lifetime
+CSVs regenerable and ignored; retain compact summaries, curves and plans. DOT goes to experiment outputs,
+PDF/PNG to figures. The profiler specification is in `docs/instrumentation.md`; no fork changes are made.
+Why: task overlap can differ from level scheduling. Accurate wall-clock joins need full task identity,
+complete multi-step profiles and unambiguous timer epochs. The existing worker counter includes completion
+bookkeeping, and scheduler instrumentation currently omits nonzero warps; the future implementation must
+account for both. Large-token range inventories exceed the repository's small-table convention.

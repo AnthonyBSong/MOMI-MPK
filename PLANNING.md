@@ -29,6 +29,11 @@ task types, default-off flags); everything else goes in `limo/`. See `Repo-Usage
 ## 3. Work items, in order
 
 ### 3.1 Memory graph and static bound (first; everything else consumes it)
+- CPU analysis implemented 2026-11-05: parser, versioned byte-range producers/consumers, ASAP-level
+  lifetimes and reachability-verified greedy pool. Outputs: `experiments/Qwen3-{0.6B,1.7B,8B}_110226/tables/mpk_{8,64,512}tok/`;
+  combined table: `experiments/memory_analysis_110526/tables/memory_comparison.csv`. See `limo/README.md`.
+  The ASAP peak describes one analytical schedule, not a bound for arbitrary task overlap. For 3.5,
+  account for an actual verified allocation plan plus excluded storage, or establish a separate safe bound.
 - Dump name/guid/purpose table from the demo; collect `task_graph.json`, `kernel_{rank}.cu`, annotated-graph dump.
 - Classify every allocation: weights, shuffled weight copies, KV pool, intermediates, runtime metadata, NVSHMEM.
 - Per intermediate buffer, compute lifetime intervals (writer tasks, reader tasks, byte ranges) in topological order.

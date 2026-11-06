@@ -1,0 +1,76 @@
+{
+  "analysis_kind": "static_analysis",
+  "command": [
+    "python",
+    "scripts/figure-gen/week2_graphs.py",
+    "experiments/Qwen3-0.6B_110226/tables/mpk_8tok",
+    "figures/week2/Qwen3-0.6B/mpk_8tok",
+    "--dot-dir",
+    "experiments/Qwen3-0.6B_110226/graphs/mpk_8tok",
+    "--max-values",
+    "64",
+    "--task-ids",
+    "2",
+    "3",
+    "4",
+    "5",
+    "6",
+    "7",
+    "8",
+    "9",
+    "10",
+    "11",
+    "--render-dot"
+  ],
+  "lifetime_selection": "aggregate equal tensor/version/windows; sample evenly per tensor",
+  "max_values": 64,
+  "rendering": {
+    "collapsed_tasks": "matplotlib_paginated; graphviz_unavailable",
+    "operator_graph": "matplotlib_paginated; graphviz_unavailable",
+    "selected_tasks": "matplotlib_paginated; graphviz_unavailable"
+  },
+  "schema_version": 1,
+  "source_hashes": {
+    "annotated_graph": {
+      "path": "/global/cfs/cdirs/m4999/team16/Limo/experiments/Qwen3-0.6B_110226/tgraphs/mpk_8tok/annotated_graph.txt",
+      "sha256": "c8605a7278e4de4347ecd1f415882587543a89975b76c4ebb9806795adcd90ca"
+    },
+    "cuda": {
+      "path": "/global/cfs/cdirs/m4999/team16/Limo/experiments/Qwen3-0.6B_110226/tgraphs/mpk_8tok/test_rank0.cu",
+      "sha256": "d75edff3d4ce56f836415e5eec9e9f0d0b8793b4ebe7c648ed18d0c4a5603b0a"
+    },
+    "guids": {
+      "path": "/global/cfs/cdirs/m4999/team16/Limo/experiments/Qwen3-0.6B_110226/tables/mpk_8tok_guids/tensor_guids.json",
+      "sha256": "dcf624d8932fa3c43bed453eb521b27e22f746469c5133cd0de82b4bf31744a8"
+    },
+    "header": {
+      "path": "/global/cfs/cdirs/m4999/team16/Limo/mirage/include/mirage/persistent_kernel/runtime_header.h",
+      "sha256": "1f261b1779ef5ac8680463d5d3ca813097be37d77a164ccefed55d0c81373635"
+    },
+    "metadata": {
+      "path": "/global/cfs/cdirs/m4999/team16/Limo/experiments/Qwen3-0.6B_110226/tgraphs/mpk_8tok/kernel_metadata_rank0.json",
+      "sha256": "5a115c6dd673c9a083d418808790e84a8f1e2980451a2ac07d7a2961c04d7886"
+    },
+    "run_record": {
+      "path": "/global/cfs/cdirs/m4999/team16/Limo/experiments/Qwen3-0.6B_110226/tables/mpk_8tok/run.json",
+      "sha256": "f5424eb4bc05a1af36a4c74f97df487b4bd87961971bc6fd3907b7ff5c435bfb"
+    },
+    "task_graph": {
+      "path": "/global/cfs/cdirs/m4999/team16/Limo/experiments/Qwen3-0.6B_110226/tgraphs/mpk_8tok/task_graph_rank0.json",
+      "sha256": "c65e05cd1ecc6a6f2d6dc595543a707ade13c032db3c220d4f50bc5b684b6c2c"
+    }
+  },
+  "source_tables": "/global/u2/a/akl72/proj/Limo/experiments/Qwen3-0.6B_110226/tables/mpk_8tok",
+  "task_ids": [
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11
+  ]
+}
