@@ -47,11 +47,12 @@ def kv_timeline(run):
             [int(r["live_kv_tokens"]) for r in rows])
 
 
-fig = plt.figure(figsize=(13, 5.0))
-gs = fig.add_gridspec(2, 2, width_ratios=[1, 1.15], height_ratios=[2.3, 1], hspace=0.12, wspace=0.45)
-a = fig.add_subplot(gs[:, 0])
-b = fig.add_subplot(gs[0, 1])
-c = fig.add_subplot(gs[1, 1], sharex=b)  # the filled slots alone, zoomed
+# stacked for a narrow poster column: memory per model on top, real traffic below
+fig = plt.figure(figsize=(7.0, 9.6))
+gs = fig.add_gridspec(4, 1, height_ratios=[2.1, 0.75, 1.9, 0.85], hspace=0.12)
+a = fig.add_subplot(gs[0])
+b = fig.add_subplot(gs[2])
+c = fig.add_subplot(gs[3], sharex=b)  # the filled slots alone, zoomed
 
 # left: what MPK's GPU memory holds, one request
 LEFT = (("needed: weights, 1 KV page, runtime", S[0]), ("reserved KV pages never used (15 of 16)", S[2]),
@@ -74,11 +75,11 @@ for i, m in enumerate(MODELS):
            va="center", fontsize=10, fontweight="bold")
 a.set_yticks(range(len(MODELS)), MODELS)
 a.invert_yaxis()
-a.set_xlim(0, 52)
+a.set_xlim(0, 50)
 a.set_xticks(range(0, 41, 10))
 a.set_xlabel("GPU memory (GiB) of MPK serving one request")
 a.grid(axis="y", visible=False)
-a.legend(loc="upper center", bbox_to_anchor=(0.45, -0.13), ncol=2, fontsize=10)
+a.legend(loc="upper center", bbox_to_anchor=(0.45, -0.2), ncol=2, fontsize=9.5)
 a.set_title("One request: most of MPK's memory is never used", fontsize=12, loc="left", fontweight="bold")
 
 # right: MPK's KV cache under real traffic, every 50 ms sample
@@ -110,7 +111,7 @@ c.text(0.99, 0.92, f"filled: {live_mean:,.0f} on average, at most {int(mpk['live
        transform=c.transAxes, ha="right", va="top", fontsize=9)
 c.set_xlabel("seconds (busiest BurstGPT minute, Qwen3-1.7B; MPK's KV policy, simulated)", fontsize=9.5)
 handles, labels = b.get_legend_handles_labels()
-c.legend(handles, labels, loc="upper center", bbox_to_anchor=(0.5, -0.55), ncol=2, fontsize=9)
+c.legend(handles, labels, loc="upper center", bbox_to_anchor=(0.45, -0.5), ncol=2, fontsize=9.5)
 
 fig.savefig(os.path.join(OUT, "fig_poster_memory_gap.pdf"), metadata={"CreationDate": None})
 fig.savefig(os.path.join(OUT, "fig_poster_memory_gap.png"), dpi=200)
