@@ -2,7 +2,7 @@
 
 Requires: Python 3.8+, matplotlib >= 3.5, no GPU. Usage:
     python scripts/figure-gen/baseline_figures.py <experiments_dir> <out_dir> [--png]
-Reads <experiments_dir>/<model>_110426/tables/ (baseline_comparison.csv, replay timelines, output_layer_check/),
+Reads <experiments_dir>/<model>_110426/tables/ (baseline_comparison.csv, replay timelines),
 <model>_110226/tables/mpk_8tok/tgraph_summary.json (MPK's week-1 allocation inventory) and
 Qwen3-0.6B_110526/tables/probe_stock_b8/output_layer_scores_excerpt.csv (MPK's saved output-layer scores); all in git.
 Writes fig_bl_*.pdf into <out_dir> (figures/week1/); --png also writes preview PNGs.
@@ -202,50 +202,7 @@ axes[2].set_xlabel("seconds into the busiest BurstGPT minute (Qwen3-1.7B, means 
 axes[2].legend(loc="upper left", fontsize=7)
 save(fig, "fig_bl_kv_timeline")
 
-# ---- 6. problem 1: where the second KV page is addressed --------------------------------------------
-fig, ax = plt.subplots(figsize=(6.6, 1.5))
-ax.set_xscale("log")
-ax.axvspan(1, 16 * 8192, color=S[2], alpha=0.18, linewidth=0)
-ax.text(30, 0.62, "the KV cache pool: 16 pages of K and V, 131,072 rows", fontsize=7.5, va="center")
-for x, txt, col, yy in ((8192, "page 1, correct\naddress: row 8,192", S[0], 0.12),
-                        (897988541, "page 1 as the A100 kernel\ncomputed it: row 897,988,541", S[7], 0.12)):
-    ax.plot([x], [0.35], "v", color=col, markersize=9)
-    ax.text(x, yy, txt, ha="center", va="center", fontsize=7.5)
-ax.set_xlim(1, 2e10)
-ax.set_ylim(0, 0.8)
-ax.set_yticks([])
-ax.spines["left"].set_visible(False)
-ax.grid(axis="y", visible=False)
-ax.set_xlabel("row of the KV cache addressed (log scale)")
-save(fig, "fig_bl_page_address")
-
-# ---- 7. problem 2: which columns explain MPK's tokens ----------------------------------------------
-RULES = [("agree_excluding_nothing", "nothing"), ("agree_excluding_ids_0_63", "token ids\n0-63"),
-         ("agree_excluding_first_64_of_every_task", "first 64 of\nevery task"),
-         ("agree_excluding_first_64_of_tasks_2_96", "first 64 of\ntasks 2-96")]
-avail = [m for m in MODELS if os.path.exists(os.path.join(tdir(m), "output_layer_check", "agreement.csv"))]
-if avail:
-    fig, axes = plt.subplots(1, len(avail), figsize=(3.6 * len(avail), 2.5), sharey=True, squeeze=False)
-    for ax, m in zip(axes[0], avail):
-        rows = list(csv.DictReader(open(os.path.join(tdir(m), "output_layer_check", "agreement.csv"))))
-        first = [r for r in rows if r["run"] == "request 1 of 8"][0]
-        later = [r for r in rows if r["run"].startswith("request") and r["run"] != "request 1 of 8"]
-        for j, (name, vals) in enumerate((
-                ("first request", [100 * float(first[k]) / float(first["positions"]) for k, _ in RULES]),
-                ("requests 2-8 (mean)", [100 * sum(float(r[k]) / float(r["positions"]) for r in later) / len(later)
-                                        for k, _ in RULES]))):
-            xs = [i + (j - 0.5) * 0.36 for i in range(len(RULES))]
-            ax.bar(xs, vals, 0.34, color=[S[1], S[0]][j], label=name, edgecolor=SURFACE, linewidth=1.0)
-            for x, v in zip(xs, vals):
-                ax.text(x, v + 0.6, f"{v:.0f}", ha="center", fontsize=7)
-        ax.set_xticks(range(len(RULES)), [x[1] for x in RULES], fontsize=7)
-        ax.set_ylim(60, 104)
-        ax.set_title(m, fontsize=9)
-        ax.grid(axis="x", visible=False)
-    axes[0][0].set_ylabel("% of positions where MPK's token\nis PyTorch's best, excluding ...")
-    axes[0][-1].legend(loc="upper center", bbox_to_anchor=(-0.08, -0.25), ncol=2, fontsize=7.5)
-    save(fig, "fig_bl_output_layer")
-# ---- 8. problem 2: MPK's saved scores against PyTorch's product of the same input ------------------
+# ---- 6. the output-layer bug: MPK's saved scores against PyTorch's product of the same input ------------------
 EXC = os.path.join(tdir("Qwen3-0.6B", "110526"), "probe_stock_b8", "output_layer_scores_excerpt.csv")
 if os.path.exists(EXC):
     rows = list(csv.DictReader(open(EXC)))

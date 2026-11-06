@@ -7,6 +7,9 @@
 \definecolor{ok}{HTML}{008300}
 \newcommand{\done}{\textcolor{ok}{\checkmark\ done}}
 \newcommand{\nottask}{\textcolor{gray}{next week}}
+\definecolor{upd}{HTML}{2a78d6}
+\newcommand{\UPD}{\textcolor{upd}{\textbf{[Updated]}}}
+\newcommand{\ADD}{\textcolor{upd}{\textbf{[Added]}}}
 \setlist{itemsep=1pt,topsep=2pt}
 \setlength{\parskip}{3pt}\setlength{\parindent}{0pt}\sloppy
 \setcounter{secnumdepth}{0}
@@ -14,7 +17,7 @@
 \title{\vspace{-1.2cm}CS5470 Team 16 (Limo): Week 1 Report\\[2pt]
 \large Perlmutter setup, MPK build, Qwen3 GPU baseline, task-graph extraction,\\ serving-system baselines and two MPK bugs on the A100}
 \author{Bobby Zhang}
-\date{November 3, 2026; updated November 4 and November 6, 2026}
+\date{November 3, 2026; updated November 6, 2026}
 
 \begin{document}
 \maketitle
@@ -31,134 +34,25 @@ to three quarters of MPK's GPU memory could be released without changing any com
 the A100 affect the team's plan: 64 or more tokens per step do not compile, split-KV attention is not supported, and
 profiling stops after the first step.
 
-\textbf{Update, November 4.} The comparison above is against the demo's unoptimized PyTorch path. Measured under one
-protocol against PyTorch with fusion and CUDA graphs, vLLM and SGLang (new section ``Serving-system baselines''):
+\UPD\ (November 4--6). Marked \textcolor{upd}{\textbf{[Updated]}} or \textcolor{upd}{\textbf{[Added]}} below:
 \begin{itemize}
-\item \textbf{Speed:} with one request, MPK matches the best engines but does not beat them. For Qwen3-8B, MPK takes
-  12.80\,ms per generated token, SGLang 12.78\,ms and vLLM 12.91\,ms, all at about 76\% of the A100's memory bandwidth.
-\item \textbf{Memory:} MPK pays in memory. With the same KV cache pool it uses 10\,GiB more than vLLM for Qwen3-8B, all of
-  it duplicated weights. Under real BurstGPT traffic, 93--96\% of the KV slots it allocates hold no token.
-\item \textbf{Two bugs in MPK on the A100} (new section ``Problems found in MPK on the A100''). Every run with more than one
-  request crashed; we found the cause and work around it in our driver, so batched runs now work. A second bug makes
-  64 of every 1,600 output-layer scores wrong, which changes some generated tokens but not time or memory.
-\item \textbf{The KV policy simulator is validated:} the real MPK KV page log of one and of eight BurstGPT requests
-  matches it step for step.
+\item \textbf{Speed:} the speed-up above is against the demo's unoptimized PyTorch loop. Against vLLM, SGLang and PyTorch
+  with fusion and CUDA graphs, MPK is only as fast with one request (Qwen3-8B: 12.80, 12.78, 12.91 and 14.60\,ms per
+  token) and slower with eight requests, because it needs more steps.
+\item \textbf{Memory:} with the same KV pool, MPK uses 10\,GiB more than vLLM for Qwen3-8B, all duplicated weights.
+  Under real BurstGPT traffic, 93--96\% of the KV slots MPK allocates hold no token.
+\item \textbf{Two MPK bugs on the A100:} every run with more than one request crashed (cause found, fixed in our driver);
+  64 of every 1,600 output-layer scores are wrong (narrowed down, not yet fixed; it changes tokens, not time or memory).
 \end{itemize}
 
-\textbf{Update, November 6.} Two short GPU sessions narrowed the output-layer bug down (subsection ``64 of every 1,600 output-layer scores are wrong''): the wrong scores
-repeat exactly from run to run and are confined to the first 64 columns of each output-layer task, and eight
-explanations are ruled out; the line of code is not found yet. The new section ``Unexpected issues and how much they matter'' lists everything
-that turned up that we did not plan for, whether it is a problem for Limo, and how much it matters, and ``Terms used
-in this report'' explains the technical terms the report uses.
-
 All code, configuration files and result tables are in the Limo repository: scripts under \texttt{scripts/}, results
-under \url{experiments/Qwen3-0.6B_110226/}, \url{experiments/Qwen3-1.7B_110226/} and \url{experiments/Qwen3-8B_110226/}
-(week 1), and \url{experiments/Qwen3-0.6B_110426/}, \url{experiments/Qwen3-1.7B_110426/} and
-\url{experiments/Qwen3-8B_110426/} (baselines), and \url{experiments/Qwen3-0.6B_110526/} (output-layer probes). The
-raw task graphs, generated
+under \url{experiments/Qwen3-*_110226/} (week 1), \url{experiments/Qwen3-*_110426/} (baselines) and
+\url{experiments/Qwen3-0.6B_110526/} (output-layer probes). The raw task graphs, generated
 CUDA code and profiler traces are in the shared clone on Perlmutter, \url{/global/cfs/cdirs/m4999/team16/Limo/experiments/}.
-
-\section{Terms used in this report}
-\begin{table}[H]\centering\footnotesize
-\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{0.24\linewidth} Y@{}}\toprule
-Term & Meaning \\\midrule
-MPK, megakernel & Mirage Persistent Kernel, the system we study. It runs the whole model as one GPU program that
-stays running and does all the work (a ``megakernel''), instead of launching one GPU program per operation. \\
-Task, task graph, worker & MPK splits every layer into small tasks; for example, one task computes 1,600 of the output
-layer's columns. The task graph lists every task and which tasks must finish before it can start. A worker is one
-of the 96 GPU processors on which MPK runs tasks. \\
-Step, tokens per step & One pass through the whole model. In our runs a step processes at most 8 tokens (MPK's
-\texttt{max\_num\_batched\_tokens} setting), shared by all requests. \\
-Filling the prompt, generating & A request first has all its prompt tokens processed (filling the prompt), then gets
-one new token per step (generating). The time to first token and the time per output token measure the two. \\
-KV cache, page, pool & Attention keeps the keys (K) and values (V) of every earlier token of a request; this memory is
-the KV cache. MPK keeps it in a pool of fixed-size pages, 16 pages of 4,096 tokens in our runs; vLLM uses blocks of
-16 tokens and SGLang single tokens. \\
-Output layer, scores & The last matrix multiplication of the model. It gives one score per vocabulary entry (151,936
-for Qwen3, padded to 153,600 in MPK). With greedy decoding, which we use, the entry with the highest score is the
-next token. \\
-End-of-sequence token & The token with which a model ends its answer. The baseline runs ignore it, so every request
-generates exactly 128 tokens. \\
-bfloat16 & The 16-bit number format the models ship in, 2 bytes per number. Matrix multiplications add up in 32-bit
-precision and store bfloat16 results. \\
-Fusion, CUDA graph & Two PyTorch techniques. Fusion (\texttt{torch.compile}) merges operations into fewer GPU
-programs; a CUDA graph records a step's GPU programs once and replays them with a single launch from the CPU. \\
-Split-KV attention & Spreading one request's keys and values over several GPU processors, so that attention over a
-long context runs in parallel. \\
-Global memory, shared memory, L1 cache, tensor cores & Global memory is the GPU's 40\,GB of memory. Each GPU processor
-also has a small, fast on-chip memory that its threads share (shared memory), a small cache of recent reads (the L1
-cache), and units that multiply small matrices (tensor cores). \\
-Perlmutter, CFS, \texttt{\$SCRATCH} & Perlmutter is the NERSC supercomputer we run on. CFS is its shared project file
-system, which holds the team's repository clone, MPK build and model files; \texttt{\$SCRATCH} is each person's own
-fast storage. \\
-BurstGPT & A trace of real requests to ChatGPT and GPT-4 on Microsoft Azure: the arrival time, prompt length and
-response length of each request. \\\bottomrule
-\end{tabularx}
-\end{table}
-
-\clearpage
-\section{Unexpected issues and how much they matter}
-Seven things turned up that neither the proposal nor the week-1 plan expected. For each, the table says whether it is
-a problem for Limo, what it affects, and how much it matters; the section named in the first column has the details.
-\begin{table}[H]\centering\footnotesize
-\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{0.26\linewidth} Y >{\raggedright\arraybackslash}p{0.19\linewidth}@{}}\toprule
-What we did not expect & Is it a problem for Limo, and for what & How much it matters \\\midrule
-MPK is only as fast as vLLM and SGLang with one request; the week-1 speed-up of 2.5 to 11.7 times was against an
-unoptimized PyTorch loop (``Serving-system baselines'') &
-Not a bug, but it changes the argument: Limo cannot rest on MPK being faster. All three are within 13\% of each other
-(1\% for Qwen3-8B), and PyTorch with fusion and CUDA graphs is only 14--41\% slower than MPK. What MPK does differently
-is run as one kernel with tiny intermediate buffers; what it pays is memory. &
-\textbf{High} for how the proposal is framed, and in favor of a memory project \\\addlinespace
-MPK's extra memory is its duplicated weights, 0.8, 2.3 and 9.6\,GiB, and under real traffic 93--96\% of the KV slots it
-allocates hold no token (``Serving-system baselines'') &
-Not a problem but the opportunity: these are the two largest savings Limo can make, far larger than the 3--4\,MiB of
-intermediate buffers week 1 looked at. Without the duplicated weights, MPK would need about as much memory as vLLM. &
-\textbf{High}: it tells the team where to aim first \\\addlinespace
-Every MPK run with more than one request crashed on the A100 (``Problems found in MPK on the A100'') &
-It blocked every batch and concurrency experiment. Worked around in our driver and checked: one request gives the
-same tokens at the same speed, and batches complete. MPK itself still needs the fix, about ten lines in its A100 code generator. Without the fix, one request
-longer than 4,096 tokens would crash the same way; with it, such requests should work, but our runs stay below 512
-tokens, so this is untested. &
-\textbf{High}, but solved for our runs; untested for requests over 4,096 tokens \\\addlinespace
-64 of every 1,600 output-layer scores are wrong (``Problems found in MPK on the A100'') &
-It changes which tokens MPK generates: in a batch of Qwen3-0.6B, requests 2 to 8 each differ from PyTorch at about a
-quarter of their first 100 tokens, mostly where PyTorch writes a comma or a period. Time, memory and KV page results are not
-affected: MPK does the same work whatever tokens it picks, and our runs ignore the end-of-sequence token, so every
-request has a fixed length. It would affect runs that stop at the end-of-sequence token and any claim about MPK's
-output. The wrong scores repeat exactly, so a Limo change can still be checked by comparing MPK's scores with and
-without it; its recorded tokens are less reliable for this (a run that only made the output layer wait recorded 2 of
-1,024 tokens differently). &
-\textbf{Medium} now; \textbf{high} if Limo's evaluation needs MPK's tokens to be right. The cause is not found yet;
-the next check needs about 5 GPU minutes \\\addlinespace
-MPK's limit of 8 tokens per step on the A100 (64 or more do not compile) costs more than expected (``Eight requests at
-once'', ``Real request traffic'') &
-Prompts are filled 8 tokens at a time. The first token comes up to 3 times later than in vLLM (Qwen3-8B: 74 against
-24\,ms), and eight requests give only 4.2 to 4.4 times the throughput of one (6.3 to 7.8 in vLLM and SGLang), although
-an MPK step is as fast as theirs: MPK needs 232 steps for them where vLLM and SGLang need about 128. In the
-busiest BurstGPT minute the median request waits 3.8\,s for its first token against 46\,ms, with at most 3 requests
-holding KV pages at once. &
-\textbf{Medium to high} for the evaluation: KV results under real traffic describe a queue-bound MPK and must be
-presented that way \\\addlinespace
-MPK cannot give each request its own output length, stops profiling after the first step and has no split-KV
-attention on the A100 (``Real request traffic'', ``Limitations found in week 1'') &
-Real MPK cannot replay BurstGPT, so its KV policy is replayed in a simulator instead, which matches MPK's own KV page
-log step for step. There are no profiles of decoding steps, and the split-KV scratch idea cannot be measured on our
-GPU. &
-\textbf{Low to medium}: workarounds exist, except for split-KV, which needs another GPU or must be argued from the
-generated code \\\addlinespace
-Six problems in the measurement setup, from file locks on Perlmutter's GPU nodes to PyTorch's CUDA-graph mode
-copying all weights (``Problems found in the measurement setup'') &
-All fixed. They affected only first attempts, which are kept and labeled for comparison. &
-\textbf{Low} \\\bottomrule
-\end{tabularx}
-\end{table}
-Two of these need a decision from the team: whether the output-layer bug must be fixed before Limo's experiments (only needed if
-they depend on which tokens MPK generates, or stop at the end-of-sequence token), and whether results under real
-traffic are shown with MPK's 8-token steps as they are.
 
 \section{Completion checklist}
 
-\begin{table}[H]\centering\small
+\begin{table}[!htbp]\centering\small
 \caption{Tasks assigned to me in the proposal timeline for October 27 -- November 2.}
 \begin{tabularx}{\linewidth}{@{}l l Y@{}}\toprule
 Task & Status & What exists now \\\midrule
@@ -170,7 +64,7 @@ Extract task graph & \done & MPK's task graph, its generated CUDA code and its o
 \end{tabularx}
 \end{table}
 
-\begin{table}[H]\centering\small
+\begin{table}[!htbp]\centering\footnotesize
 \caption{Week-1 items requested by the team's planning document (\texttt{PLANNING.md}) and repository rules (\texttt{Repo-Usage.md}).}
 \begin{tabularx}{\linewidth}{@{}Y l Y@{}}\toprule
 Request & Status & Result \\\midrule
@@ -188,17 +82,17 @@ Read the team's MPK-internals notes first & \done & read; consistent with our fi
 \end{tabularx}
 \end{table}
 
-\begin{table}[H]\centering\small
-\caption{Added on November 4: serving-system baselines.}
+\begin{table}[!htbp]\centering\footnotesize
+\caption{\ADD\ November 4--6: serving-system baselines and MPK checks.}
 \begin{tabularx}{\linewidth}{@{}l l Y@{}}\toprule
 Item & Status & Result \\\midrule
-PyTorch with fusion and CUDA graphs, one at a time & \done & four modes, each also profiled \\
+PyTorch with fusion and CUDA graphs, one technique at a time & \done & four modes, each also profiled \\
 vLLM and SGLang & \done & three modes each, 1 and 8 requests \\
-MPK under the same protocol & \done & 1 request; 8 requests after the crash workaround \\
+MPK under the same protocol & \done & 1 and 8 requests \\
 BurstGPT traffic for Qwen, replayed & \done & vLLM and SGLang on the GPU, MPK's KV policy in a simulator \\
-Simulator checked against real MPK & \done & matches for 1 and 8 requests \\
-Batched MPK crash & \done & cause found, worked around in our driver \\
-Wrong output-layer scores in MPK & narrowed & the wrong scores repeat exactly and are confined to the first 64 columns of each output-layer task; eight explanations ruled out; the line of code is not found yet \\\bottomrule
+Simulator checked against real MPK & \done & matches MPK's KV page log for 1 and 8 requests \\
+Batched MPK crash & \done & cause found, fixed in our driver \\
+Wrong output-layer scores in MPK & narrowed & confined to the first 64 columns of each output-layer task; the line of code is not found yet \\\bottomrule
 \end{tabularx}
 \end{table}
 
@@ -221,15 +115,26 @@ Three setup problems were found, and the setup scripts now handle them:
 \item A Python environment on the shared CFS file system needs about 40\,s just to import torch on a GPU node, so
 environments live on each person's \texttt{\$SCRATCH}.
 \end{itemize}
+\ADD\ \textbf{Baseline protocol} (\texttt{scripts/experiments/baseline\_common.py}): every system gets the same 39 prompt
+token ids, greedy decoding, end-of-sequence ignored, 128 generated tokens, three measured repeats after a warm-up. Systems:
+MPK; PyTorch in four modes adding one technique at a time (eager, fusion only, CUDA graph only, both); vLLM 0.33.0 and
+SGLang 0.5.23, as shipped, with MPK's KV pool size, and without CUDA graphs. Four more setup fixes were needed, the main
+one moving compile caches to \texttt{\$SCRATCH} because file locks fail on home and CFS on GPU nodes.
 
 \section{Results}
 
 \subsection{Time per generated token}
 \begin{figure}[H]\centering
-\includegraphics[width=0.72\linewidth]{../../../figures/week1/fig_latency.pdf}
-\caption{Milliseconds per generated token, lower is better. The demo times the two paths slightly differently: the
-PyTorch timer starts after the first forward pass, while the MPK timer covers the whole call. The speed-ups are
-therefore approximate.}
+\begin{minipage}[b]{0.62\linewidth}\centering
+\includegraphics[width=\linewidth]{../../../figures/week1/fig_bl_speed.pdf}
+\end{minipage}\hfill
+\begin{minipage}[b]{0.36\linewidth}\centering
+\includegraphics[width=\linewidth]{../../../figures/week1/fig_bl_batch8.pdf}
+\end{minipage}
+\caption{\UPD\ Left: milliseconds per output token with one request under the shared protocol, lower is better; this
+replaces the week-1 chart of MPK against eager PyTorch (black range: every run of the two PyTorch modes without CUDA
+graphs, which depend on how fast the host launches kernels). \ADD\ Right: generated tokens per second for 8 identical
+requests of 128 tokens, higher is better.}
 \end{figure}
 
 \begin{table}[H]\centering\small
@@ -254,11 +159,23 @@ embedding, of which only one row is read. For Qwen3-8B that is 15.1\,GB, which a
 that floor, so there is little overhead left to remove. For the small models the weights are read quickly, and most
 of PyTorch's time is per-layer overhead that MPK's single kernel avoids.
 
+\UPD\ \textbf{Against optimized baselines,} MPK, SGLang and vLLM are within 13\% of each other with one request, within
+1\% for Qwen3-8B, where all three read the weights at about 76\% of the A100's memory bandwidth. PyTorch with fusion and
+CUDA graphs is 14--41\% slower than MPK. MPK's first token comes late (Qwen3-8B: 74\,ms against 18--24\,ms).
+
+\ADD\ \textbf{Eight requests at once.}
+vLLM and SGLang generate 6.3 to 7.8 times as many tokens per second with eight requests as with one, MPK only 4.2 to 4.4
+times. An MPK step is not slower (2.38, 3.96 and 13.24\,ms, against 2.85, 4.37 and 13.16\,ms per output token in vLLM),
+but MPK needs 232 steps where vLLM needs 128: each step's 8 tokens go first to requests already generating, so later
+prompts are filled late. Step counts come from the KV policy simulator, which matches MPK's KV page log
+(\texttt{tables/mpk\_step\_time.csv}).
+
 \subsection{Where the GPU memory goes}
 \begin{figure}[H]\centering
-\includegraphics[width=0.85\linewidth]{../../../figures/week1/fig_memory.pdf}
-\caption{GPU memory in use after the run, split by what holds it. Segments smaller than 1.5\,GiB carry no label;
-the table below lists every value.}
+\includegraphics[width=0.78\linewidth]{../../../figures/week1/fig_bl_memory.pdf}
+\caption{\UPD\ Peak GPU memory by what holds it, with vLLM and SGLang given MPK's KV pool of 65,536 tokens; this
+replaces the week-1 chart, and the table below still lists every week-1 value for PyTorch and MPK. MPK's duplicated
+weights are its reordered weight copies and padded output-layer copy.}
 \end{figure}
 
 \begin{table}[H]\centering\small
@@ -281,12 +198,15 @@ PyTorch allocator cache, CUDA library workspace & 0.40 & 0.40 & 1.25 & 1.25 & 1.
 How the rows were obtained:
 \begin{itemize}
 \item The PyTorch rows add up to what PyTorch reports as allocated at the end of the run.
-\item The MPK rows are the sizes of the GPU memory allocations (\texttt{cudaMalloc} calls) in the CUDA code MPK generates.
+\item The MPK rows are the sizes of the \texttt{cudaMalloc} calls in the CUDA code MPK generates.
 \item The last row is the measured total minus everything else.
 \end{itemize}
 The cross-check: MPK's generated code predicts 0.84\,GiB (0.6B), 2.34\,GiB (1.7B) and 9.61\,GiB (8B) more than
 PyTorch, and the measured differences are 0.85, 2.34 and 9.62\,GiB. Qwen3-8B has 36 layers instead of 28, so its KV
 cache pool is 9\,GiB, and it has its own output layer instead of sharing the input embedding.
+
+\UPD\ With the same KV pool, MPK needs 0.8, 2.3 and 9.6\,GiB more than vLLM, exactly its duplicated weights. As
+shipped, vLLM and SGLang give almost the whole GPU to their KV pools (303,000 and 270,000 tokens for Qwen3-1.7B).
 
 \begin{figure}[H]\centering
 \includegraphics[width=0.85\linewidth]{../../../figures/week1/fig_timeline.pdf}
@@ -340,6 +260,22 @@ model's width. Attention takes the same time for Qwen3-0.6B and Qwen3-1.7B, whic
 about twice as long for Qwen3-8B, which has twice as many.}
 \end{figure}
 
+\subsection{\ADD\ Real request traffic: BurstGPT}
+BurstGPT is a trace of real ChatGPT and GPT-4 requests on Azure. vLLM and SGLang replayed its busiest minute (332
+requests that fit in 512 tokens) with Qwen3-1.7B at real speed. MPK's KV policy is replayed in a simulator (MPK cannot give
+each request its own output length), which matches MPK's own KV page log step for step.
+\begin{figure}[H]\centering
+\includegraphics[width=0.62\linewidth]{../../../figures/week1/fig_bl_kv_timeline.pdf}
+\caption{The busiest BurstGPT minute. Top: KV cache slots allocated (gray) and slots holding a token (line), for vLLM and
+for MPK on the same scale. Bottom: requests that have arrived but not yet started.}
+\end{figure}
+\begin{itemize}
+\item \textbf{The allocated-against-live gap of the proposal, for the KV cache:} MPK gives every request a whole
+  4,096-token page, so 96\% of its allocated slots hold no token; vLLM's 16-token blocks leave 2.9\% empty, SGLang none.
+\item \textbf{MPK falls behind under bursts:} with 8 tokens per step, up to 55 requests wait, and the median request
+  waits 3.8\,s for its first token against 46\,ms in vLLM and SGLang.
+\end{itemize}
+
 \section{Insights for Limo}
 \begin{figure}[H]\centering
 \includegraphics[width=0.85\linewidth]{../../../figures/week1/fig_memory_freeable.pdf}
@@ -391,358 +327,51 @@ profiler's own overhead, so these ratios are upper bounds.
 \item \textbf{Five buffers are allocated but never used on a single GPU:} \texttt{all\_reduce\_buf},
 \texttt{attn\_allreduce\_out} and \texttt{mlp\_final} are only for multi-GPU runs; \texttt{lse} and \texttt{attn\_out\_tmp}
 only for split-KV attention.
+\item \ADD\ \textbf{The case for Limo is memory, not speed:} MPK is only as fast as the best engines, and what it pays is
+  memory, in duplicated weights and in KV pages that stay mostly empty under real traffic.
+\item \ADD\ \textbf{Scope:} all results are for dense models, as the proposal plans. Mixture-of-experts models could show
+  a larger gap, but MPK runs them only on Hopper and Blackwell GPUs, not on our A100s.
 \end{itemize}
 
-\section{Serving-system baselines}
-The week-1 comparison used the demo's PyTorch path, an unoptimized loop. To see how much of MPK's speed and memory
-behavior is specific to a megakernel, MPK was measured again together with three baselines under one protocol.
-
-\textbf{Protocol} (\texttt{scripts/experiments/baseline\_common.py}): the same 39 prompt token ids for every system,
-greedy decoding, end-of-sequence ignored, 128 generated tokens, three measured repeats after a warm-up, and the time
-to the first token and the time per output token reported separately.
-\begin{itemize}
-\item \textbf{PyTorch} (HuggingFace Qwen3 with a fixed 512-token KV cache) in four modes that add one technique at a time:
-  eager; fusion only (\texttt{torch.compile}, which merges operations into fewer GPU kernels); CUDA graph only (the
-  unfused kernels recorded once and replayed with a single launch); and both. One request.
-\item \textbf{vLLM 0.33.0 and SGLang 0.5.23}, the two most used open-source serving engines, each as shipped, with a
-  KV cache pool the size of MPK's (65,536 tokens) so that memory can be compared, and without CUDA graphs. 1 and 8
-  requests.
-\item \textbf{MPK}, 8 tokens per step. The demo times one whole run, so the time per output token is the difference
-  between a 128-token run and a 1-token run, divided by 127.
-\end{itemize}
-
-\subsection{Speed with one request}
-\begin{figure}[H]\centering
-\includegraphics[width=0.95\linewidth]{../../../figures/week1/fig_bl_speed.pdf}
-\caption{Milliseconds per output token with one request, lower is better. The black range marks every run made of
-the two PyTorch modes without CUDA graphs: they are limited by how fast the host launches kernels, which differs
-between the shared GPU nodes. All other bars repeat to within 0.01\,ms.}
-\end{figure}
-\begin{itemize}
-\item \textbf{MPK, SGLang and vLLM are within 13\% of each other, and within 1\% for Qwen3-8B,} where all three take
-  12.8--12.9\,ms and read the weights at about 76\% of the A100's memory bandwidth, close to what this workload can reach.
-\item \textbf{The week-1 speed-up came from the unoptimized baseline.} PyTorch with fusion and CUDA graphs is only 14--41\%
-  slower than MPK; the gap to eager PyTorch is what week 1 measured.
-\item \textbf{MPK's first token comes late:} 74\,ms for Qwen3-8B against 18\,ms (SGLang) and 24\,ms (vLLM), because MPK
-  fills the 39-token prompt 8 tokens per step and its timing also includes the kernel launch.
-\end{itemize}
-\begin{table}[H]\centering\small
-\caption{Time to first token (milliseconds), one request.}
-\begin{tabular}{@{}lrrr@{}}\toprule
-System & Qwen3-0.6B & Qwen3-1.7B & Qwen3-8B \\\midrule
-MPK (includes the kernel launch) & 16.95 & 24.21 & 74.45 \\
-SGLang & 10.80 & 9.45 & 18.46 \\
-vLLM & 13.11 & 12.99 & 24.43 \\
-PyTorch, fusion and CUDA graph & 4.31 & 6.47 & 16.30 \\\bottomrule
-\end{tabular}
-\end{table}
-
-\subsection{Eight requests at once}
-\begin{figure}[H]\centering
-\includegraphics[width=0.72\linewidth]{../../../figures/week1/fig_bl_batch8.pdf}
-\caption{Generated tokens per second for 8 identical requests of 128 tokens, higher is better. MPK's numbers exist only
-since the crash workaround described below, and include its kernel launch.}
-\end{figure}
-With 8 requests, vLLM and SGLang generate 6.3 to 7.8 times as many tokens per second as with one; MPK only 4.2 to 4.4
-times. The cause is how many steps MPK needs, not how long a step takes
-(\texttt{scripts/analysis/mpk\_step\_time.py}, \texttt{tables/mpk\_step\_time.csv}):
-\begin{itemize}
-\item \textbf{An MPK step is as fast as an output token in vLLM and SGLang, also with 8 requests:} 2.38, 3.96 and
-  13.24\,ms for the three models, against 2.85, 4.37 and 13.16\,ms in vLLM and 2.54, 4.12 and 13.02\,ms in SGLang. From 1
-  to 8 requests, MPK's step gets 3 to 7\% slower, an output token in vLLM and SGLang 2 to 28\%.
-\item \textbf{But MPK needs 232 steps for the 8 requests, where vLLM and SGLang need about 128} (one step for all 8
-  prompts, then one per token). Each MPK step first gives one token to every request that is already generating, and
-  only the rest of its 8 tokens goes to filling prompts. The later requests therefore start late: the last one
-  generates its first token at step 105 and finishes at step 232.
-\item \textbf{Even filling all prompts first would need at least 166 steps} at 8 tokens per step. Matching vLLM and
-  SGLang needs more tokens per step, and 64 or more do not compile on the A100.
-\end{itemize}
-MPK's number of steps comes from the KV policy simulator described below, which matches MPK's own KV page log within
-one step; the time per step is the whole timed run divided by it, so it also includes the steps that fill prompts and
-the kernel launch.
-
-\subsection{GPU memory with the same KV cache pool}
-\begin{figure}[H]\centering
-\includegraphics[width=0.9\linewidth]{../../../figures/week1/fig_bl_memory.pdf}
-\caption{Peak GPU memory, with vLLM and SGLang given MPK's KV cache pool of 65,536 tokens. MPK's duplicated weights are
-the reordered weight copies and the padded output-layer copy found in week 1. ``Everything else'' is the CUDA
-context, library workspace and runtime buffers.}
-\end{figure}
-\begin{itemize}
-\item \textbf{MPK's extra memory is its duplicated weights}, and it grows with the model: 0.8, 2.3 and 9.6\,GiB. Without
-  them MPK would need about as much memory as vLLM. Weight reuse is the largest saving the team can make.
-\item \textbf{As shipped, vLLM and SGLang give almost the whole GPU to their KV pools:} 303,000 and 270,000 tokens for
-  Qwen3-1.7B. In the busiest BurstGPT minute below, at most 2,330 of them hold a token, less than 1\%.
-\item \textbf{CUDA graphs cost little memory:} 0.03--0.07\,GiB in vLLM, at most 0.10\,GiB in PyTorch, 0.47--0.86\,GiB in
-  SGLang, which also records graphs for filling prompts. MPK needs none: it is one kernel.
-\end{itemize}
-
-\subsection{What fusion and CUDA graphs change}
-\begin{figure}[H]\centering
-\includegraphics[width=0.95\linewidth]{../../../figures/week1/fig_bl_ladder.pdf}
-\caption{Each PyTorch mode with one request, 16 decoding steps under the PyTorch profiler. Blue: time the GPU spends
-running kernels for one token. Gray: time it waits for the host to launch the next kernel. Labels: time per token and
-how many launches the host makes per token. The dashed line is MPK.}
-\end{figure}
-\begin{itemize}
-\item \textbf{Eager PyTorch launches about 1,700 kernels per token} (2,200 for Qwen3-8B), and the GPU waits for the host
-  45 to 74\% of the time.
-\item \textbf{Fusion cuts the kernels per token by 3.3 to 3.6 times} and the GPU work by a quarter to a half, but each
-  kernel is still launched separately, so for the small models the GPU still waits 66 to 79\% of the time.
-\item \textbf{A CUDA graph removes the waiting}: one launch per token. Combined with fusion, the GPU is busy all the time.
-  For Qwen3-8B the GPU work is large enough that fusion alone already keeps it 97\% busy.
-\item \textbf{What is left between PyTorch and MPK is GPU work} (5.0 against 3.8\,ms for Qwen3-1.7B): MPK's fused tasks and
-  its overlap of consecutive operators, not launch overhead.
-\end{itemize}
-
-\subsection{Real request traffic: BurstGPT replays}
-BurstGPT is a trace of real ChatGPT and GPT-4 requests to Azure (arrival time, prompt length and response length of
-each). vLLM and SGLang replayed two slices of it with Qwen3-1.7B: a typical 10-minute window (25 of its 45 requests
-fit in 512 tokens), compressed into one minute, and the busiest minute of the trace (332 of 369 requests fit), at real
-speed. MPK cannot give each request its own output length, so its KV policy (pages of 4,096 tokens, at most 8 tokens
-per step) is replayed in a simulator, checked against real MPK in the next subsection.
-\begin{figure}[H]\centering
-\includegraphics[width=0.9\linewidth]{../../../figures/week1/fig_bl_kv_timeline.pdf}
-\caption{The busiest BurstGPT minute. Top two panels: KV cache slots allocated (gray) and slots that hold a token
-(line), for vLLM and for MPK, on the same scale. Bottom: requests that have arrived but not yet started.}
-\end{figure}
-\begin{itemize}
-\item \textbf{This is the allocated-against-live gap the proposal is about, for the KV cache.} MPK gives every request a
-  whole 4,096-token page, so 96\% of its allocated slots hold no token; vLLM's 16-token blocks leave 2.9\% empty, and
-  SGLang's 1-token pages none.
-\item \textbf{MPK falls behind under bursts.} With only 8 tokens per step shared by all requests, a prompt of a few hundred
-  tokens takes dozens of steps, at most 3 requests hold KV at once, and up to 55 wait. The median request waits 3.8\,s
-  for its first token, against 46\,ms in vLLM and SGLang; for Qwen3-8B the simulated median reaches 45\,s.
-\end{itemize}
-\begin{table}[H]\centering\small
-\caption{Replay results, Qwen3-1.7B (milliseconds). MPK is simulated.}
-\begin{tabular}{@{}lrrrrrr@{}}\toprule
- & \multicolumn{2}{c}{First token} & \multicolumn{2}{c}{Per output token} & Live KV peak & Allocated slots \\\cmidrule(lr){2-3}\cmidrule(lr){4-5}
-System and slice & median & 95th & median & 95th & (tokens) & holding no token \\\midrule
-vLLM, typical window & 14.6 & 20.6 & 4.07 & 4.20 & 701 & 2.9\% \\
-SGLang, typical window & 12.8 & 27.6 & 3.99 & 4.55 & 705 & 0\% \\
-MPK, typical window & 158.7 & 259.5 & 3.82 & 4.31 & 807 & 94.6\% \\\midrule
-vLLM, busiest minute & 45.5 & 57.5 & 4.16 & 8.87 & 2,330 & 2.9\% \\
-SGLang, busiest minute & 47.0 & 57.4 & 4.53 & 14.09 & 2,326 & 0\% \\
-MPK, busiest minute & 3,811 & 7,799 & 4.82 & 4.82 & 556 & 96.2\% \\\bottomrule
-\end{tabular}
-\end{table}
-
-\subsection{The KV policy simulator against real MPK}
-MPK has a debug log of every KV page it allocates and frees. Running real MPK on BurstGPT-length prompts and the
-simulator on the same requests gives:
-\begin{table}[H]\centering\small
-\caption{Qwen3-1.7B, each request running to 512 tokens.}
-\begin{tabular}{@{}lrrrr@{}}\toprule
- & \multicolumn{2}{c}{One request (245-token prompt)} & \multicolumn{2}{c}{Eight requests} \\\cmidrule(lr){2-3}\cmidrule(l){4-5}
- & Real MPK & Simulated & Real MPK & Simulated \\\midrule
-Steps & 298 & 297 & 644 & 643 \\
-Pages per request & 1 & 1 & 1 each & 1 each \\
-Most pages held at once & 1 & 1 & 8 & 8 \\
-Step at which a request's page is freed & 298 & finishes at 297 & \multicolumn{2}{r}{each one step after its simulated finish} \\\bottomrule
-\end{tabular}
-\end{table}
-MPK frees a request's page while preparing the step after the request finished, so the one-step difference is
-expected; all eight requests match, including the seven MPK moved to other batch slots when earlier ones finished.
-
-\section{Problems found in MPK on the A100}
-Both problems below are in upstream MPK, not in our code. The first is understood and worked around; the second is
-narrowed to the first 64 columns of each output-layer task but not yet to a line of code.
-
-\subsection{Every run with more than one request crashed}
-\textbf{What we saw.} Every MPK run with more than one request ended in ``CUDA error: an illegal memory access'': with 2,
-8 or 16 requests, 8 or 16 tokens per step, and 1- or 39-token prompts, in our driver, in the upstream Qwen3 demo and in
-MPK's own batch test. One request always worked. An upstream report from December 2025 shows 16 requests running on
-an A100 with the code of that time, so the crash is a recent regression.
-
-\textbf{Cause.} Each KV page holds 4,096 rows of K followed by 4,096 rows of V, so consecutive K pages are 8,192 rows
-apart (the page stride). The upstream change ``Unified KV Cache Pool for Hybrid KV Specs'' (September 28, 2026; ``hybrid'' means models
-whose layers keep different kinds of KV cache, which our dense Qwen3 models are not) made MPK's Python side send the attention task's settings in a new order, with the page stride at position 14. The code
-generators for the newer GPUs (Hopper and Blackwell) were updated; the A100 generator still reads the page stride at
-position 10. Its check of the list length is compiled out in release builds, so nothing stopped it. Position 10 now
-holds the normalization epsilon, $10^{-6}$, whose bits read as an integer are 897,988,541; we found that number as the
-page stride in the CUDA code MPK generated for every one of our runs.
-\begin{figure}[H]\centering
-\includegraphics[width=0.85\linewidth]{../../../figures/week1/fig_bl_page_address.pdf}
-\caption{Where the A100 kernel looks for the second KV page (log scale). The address of a row is the page number times
-the page stride plus the row within the page.}
-\end{figure}
-\textbf{Why one request worked.} Page 0 is at row 0 whatever the stride is, and one request of up to 4,096 tokens needs
-only page 0. The second request gets page 1, which the kernel then looked for 1.8 terabytes past the start of the KV
-pool. (By the same reasoning, without the fix one request longer than 4,096 tokens should crash too; our runs never
-exceeded 512 tokens.)
-
-\textbf{Fix and checks.} Our driver (\texttt{scripts/experiments/qwen3\_driver.py}) puts the settings in the order the A100
-generator reads, without changing MPK. The proper fix, about ten lines in MPK's A100 generator
-(\texttt{src/kernel/task\_register.cc}), belongs on the team's fork and upstream. With the workaround, one request gives
-exactly the same 100 tokens at the same speed as before (1.755 against 1.748\,ms per token), 2 and 8 requests complete
-for all three models, and the real KV page log with eight requests matches the simulator.
-
-\subsection{64 of every 1,600 output-layer scores are wrong}
-\textbf{What we saw.} With the crash worked around, the first request of a batch reproduces the single-request tokens
-exactly, but every other request leaves them at the fourth generated token, in all three models: the single request
-writes ``Okay,'' and the others ``Okay so''. This is not rounding noise. The comma's score is ahead by 12.9 (Qwen3-0.6B)
-and 15.9 (Qwen3-1.7B) in logit units, and PyTorch still picks the comma when it fills the prompt in the uneven chunks the
-later requests get (1, 7, 7, 7, 7, 7 and 3 tokens).
-
-\textbf{Where it is.} MPK computes the output layer, which scores every vocabulary entry, in 96 tasks of 1,600
-vocabulary columns each. We fed each request's own MPK output through the PyTorch model and checked, at every position,
-whether MPK's token is PyTorch's best token once some columns are excluded
-(\texttt{scripts/analysis/check\_output\_layer.py}).
-\begin{figure}[H]\centering
-\includegraphics[width=0.85\linewidth]{../../../figures/week1/fig_bl_output_layer.pdf}
-\caption{Share of 100 positions where MPK's token is PyTorch's best token when the listed columns are excluded. For the
-first request, excluding the first 64 columns of tasks 2 to 96 explains its tokens best; for the later requests,
-excluding the first 64 columns of every task does.}
-\end{figure}
-\begin{itemize}
-\item \textbf{So the scores in the first 64 columns of every output-layer task are wrong} (for the first request, those of
-  tasks 2 to 96), and too low to win: requests 2 to 7 of Qwen3-0.6B never chose a token there.
-\item \textbf{The error is inside a kernel.} The task graph gives each task its own 1,600 columns with no overlap, and the
-  A100 output-layer kernel processes them in 25 blocks of 64; only the first block of each task is affected.
-\item An upstream report from August 2025, ``Linear kernel does not work correctly when the batch size is greater than
-  1'', on an A100, may be the same bug.
-\end{itemize}
-
-\textbf{The scores themselves (November 5).} A new driver option, \texttt{--dump-output-layer}, keeps what the output
-layer reads and writes in the last step of a run: its input, its 153,600 scores per row (96 tasks of 1,600 columns;
-the vocabulary is padded from 151,936) and the maximum each task passes on to choose the token. We ran it with 8
-identical requests of Qwen3-0.6B (\texttt{configs/system/mpk\_output\_layer\_probe.json}) and compared every score with
-PyTorch's product of the same input (\texttt{scripts/analysis/check\_output\_layer\_dump.py}). In the last step every
-request has one token, so row $i$ of the scores belongs to request $i$.
-\begin{figure}[H]\centering
-\includegraphics[width=0.95\linewidth]{../../../figures/week1/fig_bl_output_scores.pdf}
-\caption{MPK's scores (orange) and PyTorch's product of the same input (blue) in the first 192 columns of the first two
-output-layer tasks, for the first two rows of the last step. Gray: each task's first 64 columns. Outside them the two
-agree exactly; where they agree, the orange line lies on the blue one.}
-\end{figure}
-\begin{itemize}
-\item \textbf{The first 64 columns of every task are wrong in every row, and the other 1,536 are exact.} The one exception
-  is the first task of row 1, which is right, so request 1 is affected less.
-\item \textbf{This explains the wrong tokens.} In rows 2 to 8 the first task's first 64 columns are exactly 0, and they
-  hold the comma and the period (token ids 11 and 13). Request 2 differs from PyTorch at 27 of its first 100 tokens; at 24 of them PyTorch's choice lies in that zeroed
-  block, 21 times a comma or a period.
-\item \textbf{The wrong values are not a matrix product at all.} The last task covers only padding columns, whose weights
-  are all zero, so every score there should be 0; MPK writes one nonzero value per row in its first 64 columns.
-\item \textbf{The wrong scores repeat exactly.} The unchanged run repeats the first 100 tokens of every request of the
-  November 4 run, and the probes below that only change timing leave the last step's scores bit-identical.
-\end{itemize}
-
-\textbf{What we ruled out.} Each probe below changes one thing in MPK's A100 header files
-(\texttt{scripts/experiments/mpk\_probes/}). It is compiled into a private copy, so the shared MPK clone stays
-unchanged. The probes ran in two GPU sessions of about 7 and 6 minutes; each probe tests one explanation, and if the
-error had disappeared, that explanation would have been the cause.
-\begin{table}[H]\centering\small
-\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{0.3\linewidth} Y l@{}}\toprule
-Explanation tested & What the probe changes & Result \\\midrule
-A stale copy of the input in the L1 cache & the output layer copies its input past the L1 cache & no change \\
-The output layer starts before its input is ready & it waits about 35\,$\mu$s before reading its input & no change \\
-Copies still in flight from the worker's previous task & every linear task first waits for them & still wrong$^*$ \\
-A stale copy of the scores when each task's maximum is taken & the maximum reads the scores past the L1 cache & no change \\
-The shared-memory buffer that collects the result & the result goes straight to global memory & no change \\
-That buffer is not cleared in time & it is cleared again just before the result is added & no change \\
-Leftover state from earlier in the task & the first block is computed twice & no change \\
-Shared memory left by earlier tasks & all of the task's shared memory is cleared first & no change \\\bottomrule
-\end{tabularx}
-\end{table}
-``No change'' means bit-identical scores in the last step and the same first 100 tokens of every request as the unchanged
-run (\texttt{experiments/Qwen3-0.6B\_110526/tables/output\_layer\_probe\_comparison.csv}). $^*$Request 8's tokens differ
-from its 73rd generated token on, so the last step's inputs differ too, but the same columns stay wrong.
-
-\textbf{What is left.} Either the output layer reads wrong data when it computes its first block (the weights at those
-positions, or the code compiled for that block), or another write reaches those positions after the output layer has
-written them. One more observation points to the second: the maximum each task passes on is taken right after its
-output-layer task, and in rows 2 to 8 it is larger than any score left in that task's columns (row 2, first task:
-25.875 against at most 11.19). In row 1 it disagrees with the scores in 0 to 5 of the 96 tasks, a number that changes
-from run to run while the scores do not. And in the run with the 35\,$\mu$s wait, request 1 recorded different tokens at
-2 of its 128 positions (its 124th and 127th, tokens 1,614 and 44, both in a first block), although the last step's
-input is bit-identical, so MPK went on from the same tokens as in the unchanged run: the token MPK records is not
-always the one it continues from. What reads the scores depends on timing; the scores left behind do not. Two more
-probes are built and compile-tested:
-\begin{itemize}
-\item the output layer writes a marker value over its first block after its own write; if the saved scores show the
-  marker, that write is the last one;
-\item it recomputes the block with plain dot products from global memory, without shared memory or tensor cores; right
-  values would point at the tensor-core path, wrong ones at the data it reads.
-\end{itemize}
-The saved data now also shows whether MPK's copy of the output-layer weights changes during the run. Both probes
-together need about 5 GPU minutes.
-
-\textbf{What it affects.} Only which token is chosen: the work done, and so the time and memory measured, are the same.
-With one request it matters too: Qwen3-0.6B's MPK run leaves PyTorch's tokens at the 15th token (token 1,614, in the
-first block of task 2), where vLLM and SGLang agree with PyTorch for 47 tokens; for Qwen3-1.7B and Qwen3-8B, MPK agrees
-as long as SGLang does. The KV analysis is unaffected, because with end-of-sequence ignored every request's length is
-fixed whatever tokens it generates. Because the wrong scores repeat exactly, a Limo change can still be checked by
-comparing MPK's scores with and without the change, bit for bit; comparing recorded tokens is less reliable until the
-bug is fixed.
-
-\subsection{Limitations found in week 1, still present}
-\begin{table}[H]\centering\small
+\section{Limitations and bugs found in MPK on the A100 \UPD}
+\begin{table}[H]\centering\footnotesize
 \begin{tabularx}{\linewidth}{@{}Y Y Y@{}}\toprule
 Problem & Cause & Effect on the plan \\\midrule
-64 or more tokens per step do not compile on the A100 & MPK's A100 attention task reserves shared memory for every token of a step; above about 48 tokens a compile-time check (\texttt{static\_assert}) fails; lowering MPK's per-request token limit (\texttt{MPK\_MAX\_TOKENS\_PER\_REQUEST}) does not help & larger step sizes in the workload matrix can only be analyzed from the generated code \\
-Split-KV attention not supported on the A100 & MPK raises \texttt{Unsupported target CC: 80} (compute capability 8.0 is the A100) & the split-KV scratch idea cannot be measured on our GPU \\
+64 or more tokens per step do not compile on the A100 & MPK's A100 attention task reserves shared memory for every token of a step; above about 48 tokens a \texttt{static\_assert} fails; lowering \texttt{MPK\_MAX\_TOKENS\_PER\_REQUEST} does not help & larger step sizes in the workload matrix can only be analyzed from the generated code \\
+Split-KV attention not supported on the A100 & MPK raises \texttt{Unsupported target CC: 80} & the split-KV scratch idea cannot be measured on our GPU \\
 Profiling stops after the first step & intended in MPK: with profiling compiled in, every request ends after one step & no profiles of decoding steps for the live-versus-allocated timelines \\
-MPK's profile exporter crashes on the A100 & the scheduler kernel overwrites the worker count in the profiler buffer's header & worked around by \url{scripts/analysis/export_profiler_trace.py} \\\bottomrule
+MPK's profile exporter crashes on the A100 & the scheduler kernel overwrites the worker count in the profiler buffer's header & worked around by \url{scripts/analysis/export_profiler_trace.py} \\
+\ADD\ Every run with more than one request crashed & an upstream change (September 28, 2026) moved the KV page stride in the attention task's settings; the A100 generator still reads the old position and gets 897,988,541 instead of 8,192 & fixed in our driver; batch and concurrency experiments now run \\
+\ADD\ 64 of every 1,600 output-layer scores are wrong & not yet found; see below & MPK's tokens change, time, memory and KV results do not \\\bottomrule
 \end{tabularx}
 \end{table}
 
+\ADD\ \textbf{The crash.} Page 0 is addressed correctly whatever the stride, so one request works; page 1 landed 1.8\,TB
+past the KV pool. Our driver (\texttt{scripts/experiments/qwen3\_driver.py}) sends the settings in the order the A100
+generator reads; with it, one request gives the same tokens at the same speed, and 2 and 8 requests run for all three
+models. The proper fix, about ten lines in \texttt{src/kernel/task\_register.cc}, belongs on the fork and upstream.
 
-\section{Problems found in the measurement setup}
-\begin{table}[H]\centering\small
-\begin{tabularx}{\linewidth}{@{}Y Y Y@{}}\toprule
-Problem & Effect & Fix \\\midrule
-File locks fail on home and project storage on Perlmutter's GPU nodes & every vLLM and SGLang run failed while building a GPU kernel & all compile and kernel caches moved to \texttt{\$SCRATCH} (\texttt{scripts/setup/env.sh}) \\
-PyTorch's plain CUDA-graph mode treats the weights as inputs to copy & every replay copied all weights: Qwen3-8B took 44.0\,ms per token and 30.8\,GiB, against 19.1\,ms and 15.4\,GiB once fixed & weights made fixed graph inputs; the first runs are kept for comparison \\
-The fixed KV cache was created inside the first compiled call & the CUDA-graph modes overwrote the cache and failed & cache allocated before compiling \\
-SGLang's engine keeps its own event loop & the replay waited forever after the last request & replay run on the engine's loop \\
-Model files store a shared output layer twice & weights of Qwen3-0.6B and 1.7B overstated by about a quarter & weights counted as parameters \\
-vLLM reports its memory use only in its log & memory columns empty & read from the run log \\\bottomrule
-\end{tabularx}
-\end{table}
-
-\section{What this means for the proposal}
+\ADD\ \textbf{The wrong output-layer scores.} MPK computes the output layer in 96 tasks of 1,600 vocabulary columns,
+each in 25 blocks of 64. In a batch, later requests leave the single-request tokens at the fourth token (``Okay so''
+instead of ``Okay,''). Saved scores of the last step (8 identical requests of Qwen3-0.6B) against PyTorch's:
+\begin{figure}[H]\centering
+\includegraphics[width=0.62\linewidth]{../../../figures/week1/fig_bl_output_scores.pdf}
+\caption{MPK's scores (orange) and PyTorch's (blue), first 192 columns of the first two tasks, first two requests. Gray:
+each task's first 64 columns. Elsewhere the two agree exactly.}
+\end{figure}
 \begin{itemize}
-\item The proposal's batch-size and concurrent-request experiments can now run on the A100 with our driver.
-\item Time, memory and KV page measurements are valid now; anything that depends on which tokens MPK generates should
-  wait for the output-layer fix.
-\item The memory question is sharper than expected: MPK is as fast as the best engines with one request, and its cost is
-  memory, in duplicated weights and in KV pages that are mostly empty.
-\item All results are for dense models, as the proposal plans: every layer computes every token with all its weights.
-  They do not carry over to mixture-of-experts models, where each token uses only a few of many expert layers and
-  buffers sized for the worst case could leave a larger gap between allocated and used memory. At the MPK commit we
-  use, its expert layers exist only for Hopper and Blackwell GPUs and its expert-routing tasks only for Blackwell, so
-  that case cannot be measured on our A100s.
+\item Only the first 64 columns of each task are wrong; the other 1,536 are exact. For requests 2 to 8 the first task's
+  first block is all zero, and it holds the comma and the period: at 24 of request 2's 27 wrong tokens, PyTorch's choice
+  lies there.
+\item The wrong values are not a matrix product (MPK writes nonzero values where the weights are zero), and they repeat
+  exactly from run to run.
+\item Eight patches to MPK's headers (\texttt{scripts/experiments/mpk\_probes/}) ruled out stale caches, an early start,
+  leftover data and the on-chip result buffer. Left: wrong input data for the first block, or a later overwrite.
 \end{itemize}
 
-\section{GPU usage}
-About 187 GPU-minutes in total, one A100 at a time: 49 in week 1, 125 for the baselines and 13 for the output-layer
-probes.
-\begin{itemize}
-\item \textbf{Week 1:}
-\begin{itemize}
-\item first baseline, about 9 minutes (56\,s on an 80\,GB node before cancelling, 5\,min 37\,s, and 2\,min 41\,s);
-\item repository re-runs, about 20 minutes (9\,min 37\,s and 2\,min 57\,s, plus 7\,min 45\,s wasted on a session cancelled
-  because the environment on CFS was too slow);
-\item tensor-guid runs, about 6 minutes (3\,min 10\,s and 2\,min 57\,s);
-\item checking the updated run script on the PyTorch and profiling paths, about 6 minutes (6\,min 14\,s; GPU memory,
-  generated tokens and profile contents matched the committed results exactly);
-\item Qwen3-8B runs, about 7 minutes (7\,min 16\,s).
-\end{itemize}
-\item \textbf{Baselines, November 4:}
-\begin{itemize}
-\item first attempt, about 27 minutes: the MPK protocol runs succeeded; the other sessions failed on the file-lock and
-  PyTorch problems above and were cancelled;
-\item vLLM, SGLang and the BurstGPT replays, 40 minutes;
-\item PyTorch modes and the first MPK batch probes, 19 minutes;
-\item MPK batch checks and the reruns after fixes, 21 minutes;
-\item PyTorch profiles, 7 minutes;
-\item check of the batched-MPK workaround, 9 minutes.
-\end{itemize}
-\item \textbf{Output-layer probes, November 5:}
-\begin{itemize}
-\item the unchanged run and the first four probes, 6\,min 45\,s;
-\item the next four probes, 6\,min 3\,s.
-\end{itemize}
-\end{itemize}
+\section{GPU usage \UPD}
+About 187 GPU-minutes, one A100 at a time. \textbf{Week 1, 49:} first baseline 9, repository re-runs 20 (8 wasted on a
+slow environment), tensor guids 6, run-script check 6, Qwen3-8B 7. \textbf{Baselines, November 4, 125:} failed first
+attempt 27, vLLM, SGLang and replays 40, PyTorch modes and first MPK batch probes 19, MPK batch checks 21, PyTorch
+profiles 7, check of the batched-MPK fix 9. \textbf{Output-layer probes, November 5, 13:} two sessions, 7 and 6.
 \end{document}
