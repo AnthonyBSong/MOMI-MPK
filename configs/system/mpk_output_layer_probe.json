@@ -1,6 +1,6 @@
 {
   "name": "mpk_output_layer_probe",
-  "description": "Locate the wrong output-layer scores of MPK on the A100 (the first 64 of each output-layer task's 1,600 columns; docs/decisions.md, 2026-11-04). Same setup as fix_b8_128tok of configs/system/mpk_batch_fix.json: 8 identical requests, shared protocol prompt, 8 tokens per step, max_seq_length 167. Every run saves the last step's output-layer input, scores and per-task maxima (--dump-output-layer). probe_stock_b8 uses MPK's headers unchanged; each other run compiles the kernel with one patch from scripts/experiments/mpk_probes (headers built by scripts/setup/make_mpk_probe.sh): cg copies the output layer's input tiles past the L1 cache, delay makes the output layer wait about 35 us before reading its input, drain waits for asynchronous copies left by the worker's previous task, argcg makes the per-task maximum read the scores past the L1 cache. scripts/analysis/check_output_layer_dump.py checks each run. Second round, after the first showed the wrong values are made inside the output layer's first block: direct writes the output layer's result registers straight to global memory without the shared-memory accumulator, latezero zeroes the accumulator again right before the result is added, repeatfirst computes the first block twice, zeroall clears all of the task's shared memory before it starts.",
+  "description": "Locate the wrong output-layer scores of MPK on the A100 (the first 64 of each output-layer task's 1,600 columns; docs/decisions.md, 2026-11-04). Same setup as fix_b8_128tok of configs/system/mpk_batch_fix.json: 8 identical requests, shared protocol prompt, 8 tokens per step, max_seq_length 167. Every run saves the last step's output-layer input, scores and per-task maxima (--dump-output-layer). probe_stock_b8 uses MPK's headers unchanged; each other run compiles the kernel with one patch from scripts/experiments/mpk_probes (headers built by scripts/setup/make_mpk_probe.sh): cg copies the output layer's input tiles past the L1 cache, delay makes the output layer wait about 35 us before reading its input, drain waits for asynchronous copies left by the worker's previous task, argcg makes the per-task maximum read the scores past the L1 cache. scripts/analysis/check_output_layer_dump.py checks each run. Second round, after the first showed the wrong values are made inside the output layer's first block: direct writes the output layer's result registers straight to global memory without the shared-memory accumulator, latezero zeroes the accumulator again right before the result is added, repeatfirst computes the first block twice, zeroall clears all of the task's shared memory before it starts. Third round, after none of the second round changed the wrong values at all: sentinel overwrites the first block in global memory with a marker value (512 + 16 * row), to show whether the output layer's own write is the last one to reach those positions; naive recomputes the first block as plain dot products of the input and weights read from global memory, without shared memory or tensor cores. From the third round on, the dump also records whether MPK's copy of the output-layer weights changed during the run.",
   "system": "mpk_demo",
   "models": [
     "Qwen/Qwen3-0.6B"
@@ -67,6 +67,18 @@
       "name": "probe_zeroall_b8",
       "env": {
         "MIRAGE_ROOT": "$SCRATCH/limo/mpk_probes/output_layer_zeroall"
+      }
+    },
+    {
+      "name": "probe_sentinel_b8",
+      "env": {
+        "MIRAGE_ROOT": "$SCRATCH/limo/mpk_probes/output_layer_sentinel"
+      }
+    },
+    {
+      "name": "probe_naive_b8",
+      "env": {
+        "MIRAGE_ROOT": "$SCRATCH/limo/mpk_probes/output_layer_naive"
       }
     }
   ],

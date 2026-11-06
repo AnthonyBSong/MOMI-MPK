@@ -23,7 +23,9 @@
 #   - --dump-output-layer PATH allocates the output layer's input (rmsnorm_out), its scores (argmax_in) and the
 #     per-task maxima (argmax_part_value, argmax_part_index) as torch tensors attached to MPK instead of MPK's own
 #     buffers, and after the run saves them with torch.save, so the last step's output layer can be checked
-#     (scripts/analysis/check_output_layer_dump.py). Off by default.
+#     (scripts/analysis/check_output_layer_dump.py). It also saves which rows of MPK's padded copy of the
+#     output-layer weights differ from the model's after the run, and the first 64 rows of each task's weights.
+#     Off by default.
 import os as _os, sys as _sys
 _sys.path.insert(0, _os.path.join(_os.environ["MIRAGE_HOME"], "demo", "qwen3"))
 from models.modeling_qwen3 import Qwen3ForCausalLM, plan_qwen3_kv_cache
@@ -1020,7 +1022,12 @@ if __name__ == "__main__":
                 _json.dump(_summary, _f, indent=2)
 
         if args.dump_output_layer is not None:  # Limo: the last step's output layer, see the header
-            torch.save({"tensors": {k: v.cpu() for k, v in dump_tensors.items()},
+            vocab = model.config.vocab_size
+            lm_head_check = {  # MPK's padded copy of the output-layer weights, after the run
+                "rows_changed": (lm_head_weight[:vocab] != model.lm_head.weight).any(1).nonzero().flatten().cpu(),
+                "padding_rows_nonzero": (lm_head_weight[vocab:] != 0).any(1).nonzero().flatten().cpu() + vocab,
+                "first_block_rows": lm_head_weight.view(mpk.num_workers, -1, hidden_size)[:, :64].cpu()}
+            torch.save({"tensors": {k: v.cpu() for k, v in dump_tensors.items()}, "lm_head_check": lm_head_check,
                         "num_workers": mpk.num_workers, "step": step.cpu(),
                         "prompt_lengths": prompt_lengths.cpu(), "tokens": tokens.cpu()}, args.dump_output_layer)
             print(f"Saved the output layer's last step to {args.dump_output_layer}")

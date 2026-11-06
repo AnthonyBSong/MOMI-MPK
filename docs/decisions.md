@@ -145,7 +145,7 @@ the first 64 of each output-layer task's 1,600 columns are wrong (tasks 2 to 96 
 later ones), found by feeding MPK's outputs back through the PyTorch model; details in
 `docs/report/week1/week1_report.pdf` (section "Problems found in MPK on the A100").
 
-## 2026-11-05: The output-layer bug is inside MPK's A100 output layer, in how its first 64-column block is formed (Bobby Zhang)
+## 2026-11-05: The output-layer bug sits in the first 64-column block of each MPK A100 output-layer task (Bobby Zhang)
 Decision: debug the second MPK bug with small header patches that each test one explanation
 (`scripts/experiments/mpk_probes/`, built by `scripts/setup/make_mpk_probe.sh` into `$SCRATCH` and selected per run
 through `MIRAGE_ROOT`, so the shared clone stays unchanged), and with the driver's `--dump-output-layer`, which saves
@@ -166,7 +166,29 @@ Why: in one GPU session (about 7 minutes, Qwen3-0.6B, 8 identical requests) the 
   so the error is deterministic, not a timing race between SMs.
 - Not explained yet: at the last step, the per-task maxima of rows 2 to 8 do not match the scores left in the
   buffer.
-A second set of probes is built and compile-tested: writing the result registers straight to global memory without
-the shared-memory accumulator, zeroing the accumulator again right before the result is added, computing the first
-block twice, and clearing all of the task's shared memory before it starts. Which of these removes the error
-names the step that goes wrong.
+A second GPU session (about 6 minutes, same setup) ran four more probes: writing the result registers straight to
+global memory without the shared-memory accumulator, zeroing the accumulator again right before the result is
+added, computing the first block twice, and clearing all of the task's shared memory before it starts. None of them
+changed anything: all four give scores, per-task maxima and tokens bit-identical to the unpatched run. So the wrong
+values do not come from the shared-memory accumulator, from shared memory left by earlier tasks, or from state left
+by earlier work in the same task; the first block comes out wrong the same way however often it is computed. Two
+explanations remain: the output layer's own result for that block is wrong because of what it reads (the weights at
+those positions, or the code compiled for the first block), or something else writes those positions after the
+output layer.
+Further checks of the saved data, on the CPU:
+- The wrong tokens follow from the first task's first block. In rows 2 to 8 that block is all zero, and it holds
+  the punctuation tokens `,` and `.` (token ids 11 and 13). Requests 2 to 7 each have 27 wrong tokens among their
+  first 100: at 24 of these positions PyTorch's token lies in that zeroed block (21 times `,` or `.`), and MPK's
+  token comes from the rest of the first task's columns 20 times, never from a first block. Request 8 has 23 wrong
+  tokens (20 with PyTorch's token in the zeroed block); request 1, whose first task's block is right, has 2.
+- The wrong values are not the scores of other vocabulary entries: no column of a wrong block equals the true
+  column of any vocabulary entry over the 8 rows (the closest one still differs by 0.26 in some row).
+- The per-task maxima of rows 2 to 8 are larger than every score left in their task's columns (for row 2 and the
+  first task, 25.875 against at most 11.19) and point at positions whose final score is right, so the per-task
+  maximum read different scores from the ones left in the buffer.
+A third set of probes is built and compile-tested: the output layer overwrites the first block with a marker value
+after its own write (if the saved scores show the marker, its write is the last one there; the per-task maxima then
+show whether they read it), and it recomputes the first block as plain dot products of the input and weights read
+from global memory, without shared memory or tensor cores (right values point at the tensor-core path, wrong values
+at the data it reads). The dump now also records whether MPK's copy of the output-layer weights changed during the
+run, and keeps the weights of each task's first block.

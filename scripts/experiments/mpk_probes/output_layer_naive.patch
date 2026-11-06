@@ -1,0 +1,32 @@
+--- a/include/mirage/persistent_kernel/tasks/ampere/linear.cuh
++++ b/include/mirage/persistent_kernel/tasks/ampere/linear.cuh
+@@ -414,6 +414,29 @@
+         *((__uint128_t *)((void *)&output_dmem.at(row, dst_col))) =
+             *((__uint128_t *)((void *)&output_smem.at(row, src_col)));
+       }
++      // Limo probe "naive": in the output layer (the only linear with more than one 64-column block), recompute the
++      // first block as plain fp32 dot products of the input and weights read from global memory with ld.global.cg
++      // (no shared memory, no tensor cores) and overwrite the result in global memory.
++      if constexpr (OUTPUT_SIZE > 64) {
++        if (nn == 0 && !residual) {
++          __syncthreads();
++          for (int o = threadIdx.x; o < BATCH_SIZE * OUTPUT_ATOM_SIZE; o += NUM_THREADS) {
++            int row = o / OUTPUT_ATOM_SIZE, col = o % OUTPUT_ATOM_SIZE;
++            float acc = 0.0f;
++            if (row < num_active_tokens) {
++              for (int k = 0; k < REDUCTION_SIZE; k++) {
++                T a, b;
++                *reinterpret_cast<unsigned short *>(&a) =
++                    __ldcg(reinterpret_cast<unsigned short const *>(&d_input[row * REDUCTION_SIZE + k]));
++                *reinterpret_cast<unsigned short *>(&b) =
++                    __ldcg(reinterpret_cast<unsigned short const *>(&d_weight[(size_t)col * REDUCTION_SIZE + k]));
++                acc += float(a) * float(b);
++              }
++            }
++            output_dmem.at(row, col) = bfloat16(acc);
++          }
++        }
++      }
+     } // loop for NUM_ITERS_N, it may not be 1
+   }   // loop for NUM_ITERS_M, it should always be 1, no sense loop
+ }

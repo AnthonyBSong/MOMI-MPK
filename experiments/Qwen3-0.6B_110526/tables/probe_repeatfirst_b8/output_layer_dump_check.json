@@ -1,0 +1,194 @@
+{
+  "run": "probe_repeatfirst_b8",
+  "last_step_rows": [
+    {
+      "row": 0,
+      "first_block_tasks_wrong": 95,
+      "first_task_wrong": false,
+      "first_block_max_error": 18.578,
+      "other_blocks_values_wrong": 0,
+      "other_blocks_max_error": 0.031,
+      "wrong_values_near_zero": 0.0,
+      "stale_input_fit_residual": 0.9096,
+      "stale_input_norm_over_dumped_input_norm": 0.482,
+      "stale_input_cosine_with_dumped_rows": [
+        -0.105,
+        -0.004,
+        -0.012,
+        0.003,
+        0.001,
+        -0.006,
+        -0.016,
+        -0.01
+      ],
+      "task_maxima_not_matching_scores": 1
+    },
+    {
+      "row": 1,
+      "first_block_tasks_wrong": 96,
+      "first_task_wrong": true,
+      "first_block_max_error": 20.469,
+      "other_blocks_values_wrong": 0,
+      "other_blocks_max_error": 0.062,
+      "wrong_values_near_zero": 0.011,
+      "stale_input_fit_residual": 0.9021,
+      "stale_input_norm_over_dumped_input_norm": 0.52,
+      "stale_input_cosine_with_dumped_rows": [
+        -0.035,
+        -0.002,
+        0.003,
+        0.013,
+        -0.013,
+        -0.007,
+        -0.001,
+        -0.009
+      ],
+      "task_maxima_not_matching_scores": 95
+    },
+    {
+      "row": 2,
+      "first_block_tasks_wrong": 96,
+      "first_task_wrong": true,
+      "first_block_max_error": 21.656,
+      "other_blocks_values_wrong": 0,
+      "other_blocks_max_error": 0.031,
+      "wrong_values_near_zero": 0.011,
+      "stale_input_fit_residual": 0.9017,
+      "stale_input_norm_over_dumped_input_norm": 0.517,
+      "stale_input_cosine_with_dumped_rows": [
+        -0.022,
+        -0.02,
+        -0.019,
+        -0.008,
+        -0.041,
+        -0.03,
+        -0.008,
+        -0.029
+      ],
+      "task_maxima_not_matching_scores": 95
+    },
+    {
+      "row": 3,
+      "first_block_tasks_wrong": 96,
+      "first_task_wrong": true,
+      "first_block_max_error": 20.531,
+      "other_blocks_values_wrong": 0,
+      "other_blocks_max_error": 0.062,
+      "wrong_values_near_zero": 0.01,
+      "stale_input_fit_residual": 0.9081,
+      "stale_input_norm_over_dumped_input_norm": 0.514,
+      "stale_input_cosine_with_dumped_rows": [
+        -0.026,
+        0.013,
+        0.013,
+        0.027,
+        -0.012,
+        0.009,
+        0.005,
+        0.003
+      ],
+      "task_maxima_not_matching_scores": 95
+    },
+    {
+      "row": 4,
+      "first_block_tasks_wrong": 96,
+      "first_task_wrong": true,
+      "first_block_max_error": 19.25,
+      "other_blocks_values_wrong": 0,
+      "other_blocks_max_error": 0.062,
+      "wrong_values_near_zero": 0.011,
+      "stale_input_fit_residual": 0.8725,
+      "stale_input_norm_over_dumped_input_norm": 0.5,
+      "stale_input_cosine_with_dumped_rows": [
+        -0.011,
+        -0.033,
+        -0.037,
+        -0.012,
+        -0.062,
+        -0.047,
+        -0.027,
+        -0.047
+      ],
+      "task_maxima_not_matching_scores": 93
+    },
+    {
+      "row": 5,
+      "first_block_tasks_wrong": 96,
+      "first_task_wrong": true,
+      "first_block_max_error": 19.938,
+      "other_blocks_values_wrong": 0,
+      "other_blocks_max_error": 0.062,
+      "wrong_values_near_zero": 0.011,
+      "stale_input_fit_residual": 0.9013,
+      "stale_input_norm_over_dumped_input_norm": 0.514,
+      "stale_input_cosine_with_dumped_rows": [
+        -0.044,
+        -0.017,
+        -0.009,
+        0.021,
+        -0.045,
+        -0.028,
+        -0.006,
+        -0.026
+      ],
+      "task_maxima_not_matching_scores": 95
+    },
+    {
+      "row": 6,
+      "first_block_tasks_wrong": 96,
+      "first_task_wrong": true,
+      "first_block_max_error": 18.75,
+      "other_blocks_values_wrong": 0,
+      "other_blocks_max_error": 0.062,
+      "wrong_values_near_zero": 0.011,
+      "stale_input_fit_residual": 0.8724,
+      "stale_input_norm_over_dumped_input_norm": 0.524,
+      "stale_input_cosine_with_dumped_rows": [
+        -0.036,
+        -0.002,
+        0.002,
+        0.013,
+        -0.02,
+        -0.015,
+        0.008,
+        -0.014
+      ],
+      "task_maxima_not_matching_scores": 95
+    },
+    {
+      "row": 7,
+      "first_block_tasks_wrong": 96,
+      "first_task_wrong": true,
+      "first_block_max_error": 20.5,
+      "other_blocks_values_wrong": 0,
+      "other_blocks_max_error": 0.062,
+      "wrong_values_near_zero": 0.011,
+      "stale_input_fit_residual": 0.9002,
+      "stale_input_norm_over_dumped_input_norm": 0.523,
+      "stale_input_cosine_with_dumped_rows": [
+        -0.005,
+        0.011,
+        -0.002,
+        0.021,
+        -0.023,
+        -0.013,
+        0.012,
+        0.007
+      ],
+      "task_maxima_not_matching_scores": 95
+    }
+  ],
+  "requests_identical_to_first": 1,
+  "requests": 8,
+  "agreement_with_pytorch_per_request": [
+    98,
+    73,
+    73,
+    73,
+    73,
+    73,
+    73,
+    77
+  ],
+  "positions": 100
+}

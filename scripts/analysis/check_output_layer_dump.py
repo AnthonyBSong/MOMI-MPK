@@ -13,6 +13,11 @@ would produce MPK's wrong values; a small fit residual means the wrong values ar
 other input (a stale input read), and the fit is compared with the dumped input rows. The per-task maxima
 (argmax_part_value) are compared with the maxima of MPK's own scores.
 
+Probes: the share of each row's first-block values equal to 512 + 16 * row (the value the "sentinel" header
+probe writes there) is reported. If the dump has the weight check (lm_head_check), the number of rows of MPK's
+padded output-layer weights that changed during the run, and the number of first-block weight rows that differ
+from the model files, are reported too.
+
 Tokens: every request has the same prompt, so all requests should generate the same tokens. Each request's first
 100 generated tokens are fed back to the PyTorch model (teacher forcing) and the positions where MPK's token is the
 PyTorch model's best token are counted.
@@ -53,7 +58,8 @@ def main():
                    "first_task_wrong": 0 in tasks_wrong,
                    "first_block_max_error": round(float((s - ref)[r, first_block].abs().max()), 3),
                    "other_blocks_values_wrong": int(wrong[r, ~first_block].sum()),
-                   "other_blocks_max_error": round(float((s - ref)[r, ~first_block].abs().max()), 3)}
+                   "other_blocks_max_error": round(float((s - ref)[r, ~first_block].abs().max()), 3),
+                   "first_block_equals_sentinel": round(float((s[r, first_block] == 512 + 16 * r).float().mean()), 3)}
             if len(tasks_wrong) * BLOCK >= 2 * x.shape[1]:
                 sel = (torch.tensor(tasks_wrong, device=dev)[:, None] * TASK_COLS
                        + torch.arange(BLOCK, device=dev)[None]).flatten()
@@ -78,7 +84,15 @@ def main():
             seq = tokens[q, :plen[q] + len(g)].to(dev)[None]
             pick = model(seq).logits[0, plen[q] - 1:plen[q] - 1 + len(g)].argmax(-1).tolist()
             agree.append(sum(int(a == b) for a, b in zip(pick, g)))
-        out = {"run": run, "last_step_rows": rows,
+        weights = None
+        if "lm_head_check" in d:
+            lc = d["lm_head_check"]
+            fb = lc["first_block_rows"].float().to(dev)
+            weights = {"rows_changed_during_run": len(lc["rows_changed"]),
+                       "padding_rows_nonzero": len(lc["padding_rows_nonzero"]),
+                       "first_block_rows_differing_from_model_files":
+                           int((fb != w.view(TASKS, TASK_COLS, -1)[:, :BLOCK]).any(-1).sum())}
+        out = {"run": run, "last_step_rows": rows, "output_layer_weights": weights,
                "requests_identical_to_first": sum(g == gens[0] for g in gens), "requests": len(gens),
                "agreement_with_pytorch_per_request": agree, "positions": len(gens[0])}
         with open(os.path.join(exp, "tables", run, "output_layer_dump_check.json"), "w") as f:
@@ -90,7 +104,9 @@ def main():
               f"other blocks wrong {[q['other_blocks_values_wrong'] for q in rows]} values, "
               f"task maxima off {[q['task_maxima_not_matching_scores'] for q in rows]}; "
               f"fit residual {worst.get('stale_input_fit_residual')}, "
-              f"cosine with dumped rows {worst.get('stale_input_cosine_with_dumped_rows')}", flush=True)
+              f"cosine with dumped rows {worst.get('stale_input_cosine_with_dumped_rows')}; "
+              f"first block equal to the sentinel {[q['first_block_equals_sentinel'] for q in rows]}; "
+              f"output-layer weights {weights}", flush=True)
 
 
 if __name__ == "__main__":

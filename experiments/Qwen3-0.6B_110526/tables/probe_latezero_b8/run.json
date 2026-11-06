@@ -1,0 +1,22 @@
+{
+  "config": "configs/system/mpk_output_layer_probe.json",
+  "run": "probe_latezero_b8",
+  "model": "Qwen/Qwen3-0.6B",
+  "system": "mpk_demo",
+  "command": "/pscratch/sd/b/bobby/limo/envs/mpk/bin/python /global/cfs/cdirs/m4999/team16/Limo/scripts/experiments/run_measured.py --script /global/cfs/cdirs/m4999/team16/Limo/scripts/experiments/qwen3_driver.py --metrics /global/cfs/cdirs/m4999/team16/Limo/experiments/Qwen3-0.6B_110526/tables/probe_latezero_b8/metrics.json --label 'Qwen3-0.6B probe_latezero_b8' -- --model Qwen/Qwen3-0.6B --use-mirage --ignore-eos --max-num-batched-tokens 8 --max-seq-length 167 --max-num-batched-requests 8 --dump-output-layer /global/cfs/cdirs/m4999/team16/Limo/experiments/Qwen3-0.6B_110526/traces/probe_latezero_b8/output_layer_dump.pt --save-tokens /global/cfs/cdirs/m4999/team16/Limo/experiments/Qwen3-0.6B_110526/tables/probe_latezero_b8/output.json",
+  "env_overrides": {
+    "MIRAGE_ROOT": "$SCRATCH/limo/mpk_probes/output_layer_latezero"
+  },
+  "exit_code": 0,
+  "wall_time_s": 73.4,
+  "date": "2026-11-05T12:46:02",
+  "host": "nid001032",
+  "slurm_job_id": "60872735",
+  "gpu": "NVIDIA A100-SXM4-40GB",
+  "mirage_commit": "4d09bbadc465b50e9bc014095305c76d804da421",
+  "limo_commit": "b2e029a92906c0f713cbba0cbdceae75e6d377ab",
+  "raw_outputs": {
+    "tgraphs": "experiments/Qwen3-0.6B_110526/tgraphs/probe_latezero_b8",
+    "traces": "experiments/Qwen3-0.6B_110526/traces/probe_latezero_b8"
+  }
+}

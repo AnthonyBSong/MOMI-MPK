@@ -1,0 +1,29 @@
+{
+  "label": "Qwen3-0.6B probe_repeatfirst_b8",
+  "script": "/global/cfs/cdirs/m4999/team16/Limo/scripts/experiments/qwen3_driver.py",
+  "demo_args": [
+    "--model",
+    "Qwen/Qwen3-0.6B",
+    "--use-mirage",
+    "--ignore-eos",
+    "--max-num-batched-tokens",
+    "8",
+    "--max-seq-length",
+    "167",
+    "--max-num-batched-requests",
+    "8",
+    "--dump-output-layer",
+    "/global/cfs/cdirs/m4999/team16/Limo/experiments/Qwen3-0.6B_110526/traces/probe_repeatfirst_b8/output_layer_dump.pt",
+    "--save-tokens",
+    "/global/cfs/cdirs/m4999/team16/Limo/experiments/Qwen3-0.6B_110526/tables/probe_repeatfirst_b8/output.json"
+  ],
+  "wall_time_s": 97.37,
+  "gpu_name": "NVIDIA A100-SXM4-40GB",
+  "device_total_gib": 39.4926,
+  "device_used_before_gib": 0.4161,
+  "device_used_after_run_gib": 9.793,
+  "torch_max_allocated_gib": 8.4397,
+  "torch_max_reserved_gib": 8.7129,
+  "torch_allocated_end_gib": 8.4294,
+  "model_param_gib": 1.1102
+}
