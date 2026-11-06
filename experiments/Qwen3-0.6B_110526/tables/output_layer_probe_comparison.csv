@@ -1,0 +1,10 @@
+run,scores_identical_to_probe_stock_b8,maxima_identical,tokens_identical,first_block_scores_differing,other_scores_differing
+probe_stock_b8,True,True,True,0,0
+probe_cg_b8,True,False,True,0,0
+probe_delay_b8,True,False,False,0,0
+probe_drain_b8,False,False,False,12191,290888
+probe_argcg_b8,True,True,True,0,0
+probe_direct_b8,True,True,True,0,0
+probe_latezero_b8,True,True,True,0,0
+probe_repeatfirst_b8,True,False,True,0,0
+probe_zeroall_b8,True,False,True,0,0

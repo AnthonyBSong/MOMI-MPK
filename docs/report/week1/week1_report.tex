@@ -14,7 +14,7 @@
 \title{\vspace{-1.2cm}CS5470 Team 16 (Limo): Week 1 Report\\[2pt]
 \large Perlmutter setup, MPK build, Qwen3 GPU baseline, task-graph extraction,\\ serving-system baselines and two MPK bugs on the A100}
 \author{Bobby Zhang}
-\date{November 3, 2026; updated November 4, 2026}
+\date{November 3, 2026; updated November 4 and November 6, 2026}
 
 \begin{document}
 \maketitle
@@ -45,11 +45,73 @@ protocol against PyTorch with fusion and CUDA graphs, vLLM and SGLang (new secti
   matches it step for step.
 \end{itemize}
 
+\textbf{Update, November 6.} Two short GPU sessions narrowed the output-layer bug down (subsection ``Problem 2''): the wrong scores
+repeat exactly from run to run and are confined to the first 64 columns of each output-layer task, and eight
+explanations are ruled out; the line of code is not found yet. The new section ``Unexpected issues and how much they matter'' lists everything
+that turned up that we did not plan for, whether it is a problem for Limo, and how much it matters.
+
 All code, configuration files and result tables are in the Limo repository: scripts under \texttt{scripts/}, results
 under \url{experiments/Qwen3-0.6B_110226/}, \url{experiments/Qwen3-1.7B_110226/} and \url{experiments/Qwen3-8B_110226/}
 (week 1), and \url{experiments/Qwen3-0.6B_110426/}, \url{experiments/Qwen3-1.7B_110426/} and
 \url{experiments/Qwen3-8B_110426/} (baselines). The raw task graphs, generated
 CUDA code and profiler traces are in the shared clone on Perlmutter, \url{/global/cfs/cdirs/m4999/team16/Limo/experiments/}.
+
+\section{Unexpected issues and how much they matter}
+Seven things turned up that neither the proposal nor the week-1 plan expected. For each, the table says whether it is
+a problem for Limo, what it affects, and how much it matters; the section named in the first column has the details.
+\begin{table}[H]\centering\footnotesize
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{0.26\linewidth} Y >{\raggedright\arraybackslash}p{0.19\linewidth}@{}}\toprule
+What we did not expect & Is it a problem for Limo, and for what & How much it matters \\\midrule
+MPK is only as fast as vLLM and SGLang with one request; the week-1 speed-up of 2.5 to 11.7 times was against an
+unoptimized PyTorch loop (``Serving-system baselines'') &
+Not a bug, but it changes the argument: Limo cannot rest on MPK being faster. All three are within 13\% of each other
+(1\% for Qwen3-8B), and PyTorch with fusion and CUDA graphs is only 14--41\% slower than MPK. What MPK does differently
+is run as one kernel with tiny intermediate buffers; what it pays is memory. &
+\textbf{High} for how the proposal is framed, and in favor of a memory project \\\addlinespace
+MPK's extra memory is its duplicated weights, 0.8, 2.3 and 9.6\,GiB, and under real traffic 93--96\% of the KV slots it
+allocates hold no token (``Serving-system baselines'') &
+Not a problem but the opportunity: these are the two largest savings Limo can make, far larger than the 3--4\,MiB of
+intermediate buffers week 1 looked at. Without the duplicated weights, MPK would need about as much memory as vLLM. &
+\textbf{High}: it tells the team where to aim first \\\addlinespace
+Every MPK run with more than one request crashed on the A100 (``Problem 1'') &
+It blocked every batch and concurrency experiment. Worked around in our driver and checked: one request gives the
+same tokens at the same speed, and batches complete. MPK itself still needs the fix, about ten lines in its A100 code generator. One request longer than
+4,096 tokens probably crashes the same way; our runs stay below 512, so this is untested. &
+\textbf{High}, but solved for our runs; it matters again for sequences over 4,096 tokens \\\addlinespace
+64 of every 1,600 output-layer scores are wrong (``Problem 2'') &
+It changes which tokens MPK generates: in a batch of Qwen3-0.6B, requests 2 to 8 each differ from PyTorch at about a
+quarter of their first 100 tokens, mostly where PyTorch writes a comma or a period. Time, memory and KV page results are not
+affected: MPK does the same work whatever tokens it picks, and our runs ignore the end-of-sequence token, so every
+request has a fixed length. It would affect runs that stop at the end-of-sequence token and any claim about MPK's
+output. The wrong scores repeat exactly, so a Limo change can still be checked by comparing MPK's scores with and
+without it; its recorded tokens are less reliable for this (a run that only made the output layer wait recorded 2 of
+1,024 tokens differently). &
+\textbf{Medium} now; \textbf{high} if Limo's evaluation needs MPK's tokens to be right. The cause is not found yet;
+the next check needs about 5 GPU minutes \\\addlinespace
+MPK's limit of 8 tokens per step on the A100 (64 or more do not compile) costs more than expected (``Eight requests at
+once'', ``Real request traffic'') &
+Prompts are filled 8 tokens at a time. The first token comes up to 3 times later than in vLLM (Qwen3-8B: 74 against
+24\,ms), eight requests give only 4.2 to 4.4 times the throughput of one (6.3 to 7.8 in vLLM and SGLang), and in the
+busiest BurstGPT minute the median request waits 3.8\,s for its first token against 46\,ms, with at most 3 requests
+holding KV pages at once. &
+\textbf{Medium to high} for the evaluation: KV results under real traffic describe a queue-bound MPK and must be
+presented that way \\\addlinespace
+MPK cannot give each request its own output length, stops profiling after the first step and has no split-KV
+attention on the A100 (``Real request traffic'', ``Limitations found in week 1'') &
+Real MPK cannot replay BurstGPT, so its KV policy is replayed in a simulator instead, which matches MPK's own KV page
+log step for step. There are no profiles of decoding steps, and the split-KV scratch idea cannot be measured on our
+GPU. &
+\textbf{Low to medium}: workarounds exist, except for split-KV, which needs another GPU or must be argued from the
+generated code \\\addlinespace
+Six problems in the measurement setup, from file locks on Perlmutter's GPU nodes to PyTorch's CUDA-graph mode
+copying all weights (``Problems found in the measurement setup'') &
+All fixed. They affected only first attempts, which are kept and labeled for comparison. &
+\textbf{Low} \\\bottomrule
+\end{tabularx}
+\end{table}
+Two of these need a decision from the team: whether Problem 2 must be fixed before Limo's experiments (only needed if
+they depend on which tokens MPK generates, or stop at the end-of-sequence token), and whether results under real
+traffic are shown with MPK's 8-token steps as they are.
 
 \section{Completion checklist}
 
@@ -93,7 +155,7 @@ MPK under the same protocol & \done & 1 request; 8 requests after the crash work
 BurstGPT traffic for Qwen, replayed & \done & vLLM and SGLang on the GPU, MPK's KV policy in a simulator \\
 Simulator checked against real MPK & \done & matches for 1 and 8 requests \\
 Batched MPK crash & \done & cause found, worked around in our driver \\
-Wrong output-layer scores in MPK & located & which columns are wrong is known; the line of code is not yet \\\bottomrule
+Wrong output-layer scores in MPK & narrowed & the wrong scores repeat exactly and are confined to the first 64 columns of each output-layer task; eight explanations ruled out; the line of code is not found yet \\\bottomrule
 \end{tabularx}
 \end{table}
 
@@ -427,7 +489,7 @@ expected; all eight requests match, including the seven MPK moved to other batch
 
 \section{Problems found in MPK on the A100}
 Both problems below are in upstream MPK, not in our code. The first is understood and worked around; the second is
-located to the output layer but not yet to a line of code.
+narrowed to the first 64 columns of each output-layer task but not yet to a line of code.
 
 \subsection{Problem 1: every run with more than one request crashed}
 \textbf{What we saw.} Every MPK run with more than one request ended in ``CUDA error: an illegal memory access'': with 2,
@@ -479,19 +541,81 @@ excluding the first 64 columns of every task does.}
   tasks 2 to 96), and too low to win: requests 2 to 7 of Qwen3-0.6B never chose a token there.
 \item \textbf{The error is inside a kernel.} The task graph gives each task its own 1,600 columns with no overlap, and the
   A100 output-layer kernel processes them in 25 blocks of 64; only the first block of each task is affected.
-\item \textbf{It seems to depend on timing}: in a few positions MPK still chose a token from an affected block correctly.
-  This may also be why, in week 1, repeated MPK runs generated different numbers of tokens. An upstream report from
-  August 2025, ``Linear kernel does not work correctly when the batch size is greater than 1'', on an A100, may be the
-  same bug.
+\item An upstream report from August 2025, ``Linear kernel does not work correctly when the batch size is greater than
+  1'', on an A100, may be the same bug.
 \end{itemize}
+
+\textbf{The scores themselves (November 5).} A new driver option, \texttt{--dump-output-layer}, keeps what the output
+layer reads and writes in the last step of a run: its input, its 153,600 scores per row (96 tasks of 1,600 columns;
+the vocabulary is padded from 151,936) and the maximum each task passes on to choose the token. We ran it with 8
+identical requests of Qwen3-0.6B (\texttt{configs/system/mpk\_output\_layer\_probe.json}) and compared every score with
+PyTorch's product of the same input (\texttt{scripts/analysis/check\_output\_layer\_dump.py}). In the last step every
+request has one token, so row $i$ of the scores belongs to request $i$.
+\begin{figure}[H]\centering
+\includegraphics[width=0.95\linewidth]{../../../figures/week1/fig_bl_output_scores.pdf}
+\caption{MPK's scores (orange) and PyTorch's product of the same input (blue) in the first 192 columns of the first two
+output-layer tasks, for the first two rows of the last step. Gray: each task's first 64 columns. Outside them the two
+agree exactly; where they agree, the orange line lies on the blue one.}
+\end{figure}
+\begin{itemize}
+\item \textbf{The first 64 columns of every task are wrong in every row, and the other 1,536 are exact.} The one exception
+  is the first task of row 1, which is right, so request 1 is affected less.
+\item \textbf{This explains the wrong tokens.} In rows 2 to 8 the first task's first 64 columns are exactly 0, and they
+  hold the comma and the period (token ids 11 and 13). Request 2 differs from PyTorch at 27 of its first 100 tokens; at 24 of them PyTorch's choice lies in that zeroed
+  block, 21 times a comma or a period.
+\item \textbf{The wrong values are not a matrix product at all.} The last task covers only padding columns, whose weights
+  are all zero, so every score there should be 0; MPK writes one nonzero value per row in its first 64 columns.
+\item \textbf{The wrong scores repeat exactly.} The unchanged run repeats the first 100 tokens of every request of the
+  November 4 run, and the probes below that only change timing leave the last step's scores bit-identical.
+\end{itemize}
+
+\textbf{What we ruled out.} Each probe below changes one thing in MPK's A100 header files
+(\texttt{scripts/experiments/mpk\_probes/}). It is compiled into a private copy, so the shared MPK clone stays
+unchanged. The probes ran in two GPU sessions of about 7 and 6 minutes; each probe tests one explanation, and if the
+error had disappeared, that explanation would have been the cause.
+\begin{table}[H]\centering\small
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{0.3\linewidth} Y l@{}}\toprule
+Explanation tested & What the probe changes & Result \\\midrule
+A stale copy of the input in the L1 cache & the output layer copies its input past the L1 cache & no change \\
+The output layer starts before its input is ready & it waits about 35\,$\mu$s before reading its input & no change \\
+Copies still in flight from the worker's previous task & every linear task first waits for them & still wrong$^*$ \\
+A stale copy of the scores when each task's maximum is taken & the maximum reads the scores past the L1 cache & no change \\
+The shared-memory buffer that collects the result & the result goes straight to global memory & no change \\
+That buffer is not cleared in time & it is cleared again just before the result is added & no change \\
+Leftover state from earlier in the task & the first block is computed twice & no change \\
+Shared memory left by earlier tasks & all of the task's shared memory is cleared first & no change \\\bottomrule
+\end{tabularx}
+\end{table}
+``No change'' means bit-identical scores in the last step and the same first 100 tokens of every request as the unchanged
+run (\texttt{experiments/Qwen3-0.6B\_110526/tables/output\_layer\_probe\_comparison.csv}). $^*$Request 8's tokens differ
+from its 73rd generated token on, so the last step's inputs differ too, but the same columns stay wrong.
+
+\textbf{What is left.} Either the output layer reads wrong data when it computes its first block (the weights at those
+positions, or the code compiled for that block), or another write reaches those positions after the output layer has
+written them. One more observation points to the second: the maximum each task passes on is taken right after its
+output-layer task, and in rows 2 to 8 it is larger than any score left in that task's columns (row 2, first task:
+25.875 against at most 11.19). In row 1 it disagrees with the scores in 0 to 5 of the 96 tasks, a number that changes
+from run to run while the scores do not. And in the run with the 35\,$\mu$s wait, request 1 recorded different tokens at
+2 of its 128 positions (its 124th and 127th, tokens 1,614 and 44, both in a first block), although the last step's
+input is bit-identical, so MPK went on from the same tokens as in the unchanged run: the token MPK records is not
+always the one it continues from. What reads the scores depends on timing; the scores left behind do not. Two more
+probes are built and compile-tested:
+\begin{itemize}
+\item the output layer writes a marker value over its first block after its own write; if the saved scores show the
+  marker, that write is the last one;
+\item it recomputes the block with plain dot products from global memory, without shared memory or tensor cores; right
+  values would point at the tensor-core path, wrong ones at the data it reads.
+\end{itemize}
+The saved data now also shows whether MPK's copy of the output-layer weights changes during the run. Both probes
+together need about 5 GPU minutes.
+
 \textbf{What it affects.} Only which token is chosen: the work done, and so the time and memory measured, are the same.
 With one request it matters too: Qwen3-0.6B's MPK run leaves PyTorch's tokens at the 15th token (token 1,614, in the
 first block of task 2), where vLLM and SGLang agree with PyTorch for 47 tokens; for Qwen3-1.7B and Qwen3-8B, MPK agrees
 as long as SGLang does. The KV analysis is unaffected, because with end-of-sequence ignored every request's length is
-fixed whatever tokens it generates.
-
-\textbf{Next step.} One GPU session of about 15 minutes, saving the output layer's scores for a batch of two requests and
-comparing them column by column with PyTorch, would show which kernel writes the wrong values.
+fixed whatever tokens it generates. Because the wrong scores repeat exactly, a Limo change can still be checked by
+comparing MPK's scores with and without the change, bit for bit; comparing recorded tokens is less reliable until the
+bug is fixed.
 
 \subsection{Limitations found in week 1, still present}
 \begin{table}[H]\centering\small
@@ -528,7 +652,8 @@ vLLM reports its memory use only in its log & memory columns empty & read from t
 \end{itemize}
 
 \section{GPU usage}
-About 174 GPU-minutes in total, one A100 at a time: 49 in week 1 and 125 for the baselines.
+About 187 GPU-minutes in total, one A100 at a time: 49 in week 1, 125 for the baselines and 13 for the output-layer
+probes.
 \begin{itemize}
 \item \textbf{Week 1:}
 \begin{itemize}
@@ -549,6 +674,11 @@ About 174 GPU-minutes in total, one A100 at a time: 49 in week 1 and 125 for the
 \item MPK batch checks and the reruns after fixes, 21 minutes;
 \item PyTorch profiles, 7 minutes;
 \item check of the batched-MPK workaround, 9 minutes.
+\end{itemize}
+\item \textbf{Output-layer probes, November 5:}
+\begin{itemize}
+\item the unchanged run and the first four probes, 6\,min 45\,s;
+\item the next four probes, 6\,min 3\,s.
 \end{itemize}
 \end{itemize}
 \end{document}

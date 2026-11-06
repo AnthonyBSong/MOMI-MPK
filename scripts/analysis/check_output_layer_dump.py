@@ -1,9 +1,13 @@
 """Check MPK's output layer at the last step of a run, and the run's tokens, from a --dump-output-layer file.
 
 Requires: the Limo env (torch, transformers), the model files; uses the GPU if there is one. Usage:
-    python check_output_layer_dump.py <experiments/<model>_<MMDDYY>> <run> [<run> ...]
+    python check_output_layer_dump.py <experiments/<model>_<MMDDYY>> <run> [<run> ...] [--baseline <run>]
 Reads traces/<run>/output_layer_dump.pt (written by qwen3_driver.py --dump-output-layer) and writes
-tables/<run>/output_layer_dump_check.json, printing a short verdict per run.
+tables/<run>/output_layer_dump_check.json, printing a short verdict per run, and
+tables/<run>/output_layer_scores_excerpt.csv (MPK's and PyTorch's scores of the first two rows in the first 192
+columns of the first two tasks, for the report's figure). With --baseline, also writes
+tables/output_layer_probe_comparison.csv: for each run, whether its saved scores, per-task maxima and tokens are
+bit-identical to the baseline run's, and how many first-block scores differ from it.
 
 Output layer (the last step only; rows with no request in that step are all zero and are skipped): MPK's scores
 (argmax_in) are compared with the PyTorch product of the dumped input (rmsnorm_out) and the output-layer weights,
@@ -34,7 +38,13 @@ SAVED_TOKENS = 100
 
 
 def main():
-    exp, runs = sys.argv[1], sys.argv[2:]
+    args = sys.argv[1:]
+    baseline = None
+    if "--baseline" in args:
+        i = args.index("--baseline")
+        baseline = args[i + 1]
+        del args[i:i + 2]
+    exp, runs = args[0], args[1:]
     dev = "cuda" if torch.cuda.is_available() else "cpu"
     model_name = "Qwen/" + os.path.basename(os.path.normpath(exp)).split("_")[0]
     torch.set_grad_enabled(False)
@@ -77,6 +87,13 @@ def main():
             row["task_maxima_not_matching_scores"] = int((pv[:TASKS] != chunk_max).sum())
             rows.append(row)
 
+        with open(os.path.join(exp, "tables", run, "output_layer_scores_excerpt.csv"), "w") as f:
+            f.write("row,task,column,mpk,pytorch\n")
+            for r in (0, 1):
+                for j in (0, 1):
+                    for c in range(j * TASK_COLS, j * TASK_COLS + 3 * BLOCK):
+                        f.write(f"{r + 1},{j + 1},{c},{float(s[r, c]):g},{float(ref[r, c]):g}\n")
+
         tokens, plen = d["tokens"], d["prompt_lengths"]
         gens = [tokens[q, plen[q]:plen[q] + SAVED_TOKENS].tolist() for q in range(len(plen))]
         agree = []
@@ -107,6 +124,20 @@ def main():
               f"cosine with dumped rows {worst.get('stale_input_cosine_with_dumped_rows')}; "
               f"first block equal to the sentinel {[q['first_block_equals_sentinel'] for q in rows]}; "
               f"output-layer weights {weights}", flush=True)
+    if baseline is not None:
+        load = lambda r: torch.load(os.path.join(exp, "traces", r, "output_layer_dump.pt"))
+        b = load(baseline)
+        with open(os.path.join(exp, "tables", "output_layer_probe_comparison.csv"), "w") as f:
+            f.write(f"run,scores_identical_to_{baseline},maxima_identical,tokens_identical,"
+                    "first_block_scores_differing,other_scores_differing\n")
+            for run in runs:
+                d = load(run)
+                s, sb = d["tensors"]["argmax_in"], b["tensors"]["argmax_in"]
+                diff = (s != sb).view(s.shape[0], TASKS, TASK_COLS)
+                maxima = all(torch.equal(d["tensors"][k], b["tensors"][k])
+                             for k in ("argmax_part_value", "argmax_part_index"))
+                f.write(f"{run},{torch.equal(s, sb)},{maxima},{torch.equal(d['tokens'], b['tokens'])},"
+                        f"{int(diff[:, :, :BLOCK].sum())},{int(diff[:, :, BLOCK:].sum())}\n")
 
 
 if __name__ == "__main__":

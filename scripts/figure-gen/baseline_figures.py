@@ -2,8 +2,9 @@
 
 Requires: Python 3.8+, matplotlib >= 3.5, no GPU. Usage:
     python scripts/figure-gen/baseline_figures.py <experiments_dir> <out_dir> [--png]
-Reads <experiments_dir>/<model>_110426/tables/ (baseline_comparison.csv, replay timelines, output_layer_check/) and
-<model>_110226/tables/mpk_8tok/tgraph_summary.json (MPK's week-1 allocation inventory); all in git.
+Reads <experiments_dir>/<model>_110426/tables/ (baseline_comparison.csv, replay timelines, output_layer_check/),
+<model>_110226/tables/mpk_8tok/tgraph_summary.json (MPK's week-1 allocation inventory) and
+Qwen3-0.6B_110526/tables/probe_stock_b8/output_layer_scores_excerpt.csv (MPK's saved output-layer scores); all in git.
 Writes fig_bl_*.pdf into <out_dir> (figures/week1/); --png also writes preview PNGs.
 """
 import csv
@@ -244,4 +245,31 @@ if avail:
     axes[0][0].set_ylabel("% of positions where MPK's token\nis PyTorch's best, excluding ...")
     axes[0][-1].legend(loc="upper center", bbox_to_anchor=(-0.08, -0.25), ncol=2, fontsize=7.5)
     save(fig, "fig_bl_output_layer")
+# ---- 8. problem 2: MPK's saved scores against PyTorch's product of the same input ------------------
+EXC = os.path.join(tdir("Qwen3-0.6B", "110526"), "probe_stock_b8", "output_layer_scores_excerpt.csv")
+if os.path.exists(EXC):
+    rows = list(csv.DictReader(open(EXC)))
+    fig, axes = plt.subplots(2, 2, figsize=(6.8, 3.4), sharey=True)
+    for i, r in enumerate((1, 2)):
+        for j, t in enumerate((1, 2)):
+            ax = axes[i][j]
+            pts = [q for q in rows if int(q["row"]) == r and int(q["task"]) == t]
+            xs = [int(q["column"]) for q in pts]
+            ax.axvspan(xs[0] - 0.5, xs[0] + 63.5, color=OTHER, alpha=0.45, linewidth=0)
+            ax.plot(xs, [float(q["pytorch"]) for q in pts], color=S[0], linewidth=2.6, alpha=0.55,
+                    label="PyTorch, same input")
+            ax.plot(xs, [float(q["mpk"]) for q in pts], color=S[1], linewidth=1.0, label="MPK")
+            ax.set_xlim(xs[0] - 0.5, xs[-1] + 0.5)
+            ax.set_xticks([xs[0], xs[0] + 64, xs[0] + 128, xs[-1] + 1])
+            ax.set_title(f"row {r}, task {t} (columns {xs[0]:,}-{xs[-1]:,})", fontsize=8)
+            ax.grid(axis="x", visible=False)
+            ax.text(xs[0] + 32, 0.93, "first 64 columns", transform=ax.get_xaxis_transform(), ha="center",
+                    fontsize=6.8, color=INK2)
+        axes[i][0].set_ylabel("score (logit)")
+    axes[0][0].set_ylim(-13, 19)  # headroom for the block labels
+    axes[1][0].set_xlabel("vocabulary column")
+    axes[1][1].set_xlabel("vocabulary column")
+    axes[0][1].legend(loc="upper center", bbox_to_anchor=(-0.08, 1.42), ncol=2, fontsize=7.5)
+    fig.tight_layout(h_pad=0.6)
+    save(fig, "fig_bl_output_scores")
 print("figures written to", OUT)

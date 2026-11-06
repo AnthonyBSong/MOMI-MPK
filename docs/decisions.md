@@ -162,14 +162,16 @@ Why: in one GPU session (about 7 minutes, Qwen3-0.6B, 8 identical requests) the 
 - Four explanations are ruled out: a stale L1 copy of the input (input copied past L1), the output layer starting
   before its input is visible (a 35 us wait first), asynchronous copies left by the worker's previous task (waiting
   for them first), and a stale L1 copy in the per-task maximum (scores read past L1). Three of these runs give
-  tokens and wrong values bit-identical to the unpatched run, which itself repeats the 2026-11-04 tokens exactly,
-  so the error is deterministic, not a timing race between SMs.
+  last-step scores bit-identical to the unpatched run and the same first 100 tokens of every request, and the
+  unpatched run repeats the 2026-11-04 tokens exactly, so the wrong scores are not a timing race between SMs.
 - Not explained yet: at the last step, the per-task maxima of rows 2 to 8 do not match the scores left in the
   buffer.
 A second GPU session (about 6 minutes, same setup) ran four more probes: writing the result registers straight to
 global memory without the shared-memory accumulator, zeroing the accumulator again right before the result is
 added, computing the first block twice, and clearing all of the task's shared memory before it starts. None of them
-changed anything: all four give scores, per-task maxima and tokens bit-identical to the unpatched run. So the wrong
+changed the wrong values: all four give last-step scores bit-identical to the unpatched run and the same tokens
+(only the first row's per-task maxima moved, see below; the bit-level comparison of all runs is
+`experiments/Qwen3-0.6B_110526/tables/output_layer_probe_comparison.csv`). So the wrong
 values do not come from the shared-memory accumulator, from shared memory left by earlier tasks, or from state left
 by earlier work in the same task; the first block comes out wrong the same way however often it is computed. Two
 explanations remain: the output layer's own result for that block is wrong because of what it reads (the weights at
@@ -185,7 +187,16 @@ Further checks of the saved data, on the CPU:
   column of any vocabulary entry over the 8 rows (the closest one still differs by 0.26 in some row).
 - The per-task maxima of rows 2 to 8 are larger than every score left in their task's columns (for row 2 and the
   first task, 25.875 against at most 11.19) and point at positions whose final score is right, so the per-task
-  maximum read different scores from the ones left in the buffer.
+  maximum read different scores from the ones left in the buffer. The first row's maxima match its scores in all
+  but a few tasks, and that number is the only result that changes between runs with the same scores and tokens:
+  0 tasks unpatched, 2 with the input copied past L1 or the 35 us wait, 1 with the first block computed twice, 5
+  with shared memory cleared. What the per-task maximum reads therefore depends on timing, while the scores left
+  in the buffer do not.
+- The recorded tokens can differ from the ones MPK continues from. In the run with the 35 us wait, request 1
+  recorded different tokens at 2 of its 128 positions (its 124th and 127th generated tokens: 1,614 and 44, both in
+  a first block, instead of 4,119 and 21,634), yet the last step's input is bit-identical to the unpatched run, so
+  MPK continued from the unpatched run's tokens. Comparing MPK runs by their recorded tokens is therefore less
+  reliable than comparing their scores.
 A third set of probes is built and compile-tested: the output layer overwrites the first block with a marker value
 after its own write (if the saved scores show the marker, its write is the last one there; the per-task maxima then
 show whether they read it), and it recomputes the first block as plain dot products of the input and weights read
