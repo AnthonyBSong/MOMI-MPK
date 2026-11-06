@@ -91,7 +91,8 @@ the next check needs about 5 GPU minutes \\\addlinespace
 MPK's limit of 8 tokens per step on the A100 (64 or more do not compile) costs more than expected (``Eight requests at
 once'', ``Real request traffic'') &
 Prompts are filled 8 tokens at a time. The first token comes up to 3 times later than in vLLM (Qwen3-8B: 74 against
-24\,ms), eight requests give only 4.2 to 4.4 times the throughput of one (6.3 to 7.8 in vLLM and SGLang), and in the
+24\,ms), and eight requests give only 4.2 to 4.4 times the throughput of one (6.3 to 7.8 in vLLM and SGLang), although
+an MPK step is as fast as theirs: MPK needs 232 steps for them where vLLM and SGLang need about 128. In the
 busiest BurstGPT minute the median request waits 3.8\,s for its first token against 46\,ms, with at most 3 requests
 holding KV pages at once. &
 \textbf{Medium to high} for the evaluation: KV results under real traffic describe a queue-bound MPK and must be
@@ -401,7 +402,22 @@ PyTorch, fusion and CUDA graph & 4.31 & 6.47 & 16.30 \\\bottomrule
 since the crash workaround described below, and include its kernel launch.}
 \end{figure}
 With 8 requests, vLLM and SGLang generate 6.3 to 7.8 times as many tokens per second as with one; MPK only 4.2 to 4.4
-times. MPK's 8 tokens per step must also carry the 8 prompts: filling 312 prompt tokens alone takes 39 steps.
+times. The cause is how many steps MPK needs, not how long a step takes
+(\texttt{scripts/analysis/mpk\_step\_time.py}, \texttt{tables/mpk\_step\_time.csv}):
+\begin{itemize}
+\item \textbf{An MPK step is as fast as an output token in vLLM and SGLang, also with 8 requests:} 2.38, 3.96 and
+  13.24\,ms for the three models, against 2.85, 4.37 and 13.16\,ms in vLLM and 2.54, 4.12 and 13.02\,ms in SGLang. From 1
+  to 8 requests, MPK's step gets 3 to 7\% slower, an output token in vLLM and SGLang 2 to 28\%.
+\item \textbf{But MPK needs 232 steps for the 8 requests, where vLLM and SGLang need about 128} (one step for all 8
+  prompts, then one per token). Each MPK step first gives one token to every request that is already generating, and
+  only the rest of its 8 tokens goes to filling prompts. The later requests therefore start late: the last one
+  generates its first token at step 105 and finishes at step 232.
+\item \textbf{Even filling all prompts first would need at least 166 steps} at 8 tokens per step. Matching vLLM and
+  SGLang needs more tokens per step, and 64 or more do not compile on the A100.
+\end{itemize}
+MPK's number of steps comes from the KV policy simulator described below, which matches MPK's own KV page log within
+one step; the time per step is the whole timed run divided by it, so it also includes the steps that fill prompts and
+the kernel launch.
 
 \subsection{GPU memory with the same KV cache pool}
 \begin{figure}[H]\centering

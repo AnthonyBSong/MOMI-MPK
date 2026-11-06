@@ -1,0 +1,3 @@
+requests,mpk_run,mpk_whole_run_ms,mpk_steps,mpk_finish_steps,mpk_ms_per_step,fewest_steps_at_8_tokens_per_step,vllm_ms_per_output_token,sglang_ms_per_output_token
+1,mpk_proto_128tok,1699.9,132,132,12.878,132,12.905,12.775
+8,fix_b8_128tok,3071.8,232,132 138 144 152 162 174 194 232,13.241,166,13.158,13.021
