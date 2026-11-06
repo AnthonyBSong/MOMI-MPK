@@ -5,6 +5,12 @@ Python 3.11. Usage:
     python scripts/experiments/run_config.py configs/workloads/week1_baseline.json [--dry-run]
         [--harness-dry-run] [--only RUN [RUN ...]] [--models M [M ...]] [--date MMDDYY] [--gpu-only | --cpu-only]
 --date files the runs under an existing experiment folder (default: today).
+--phase splits MPK runs so nvcc does not run on an idle GPU once per run (default "all": unchanged behaviour):
+    emit   runs the driver with --emit-only: task graph, CUDA code and nvcc command into tgraphs/<run>/, no nvcc;
+    build  runs every emitted nvcc command not yet built, in parallel (--jobs, default: all CPUs; on a login
+           node use --jobs 3: one build peaks near 8 GB and login nodes cap a user at 30 GB);
+    run    runs the driver with --prebuilt-kernel tgraphs/<run>/ (MPK's load_mpk_kernel) instead of compiling.
+Non-MPK runs are skipped by emit and build and run normally in run.
 --dry-run prints the commands; --harness-dry-run also runs each baseline harness with --dry-run
 (no GPU: it validates options, imports and the prompt) instead of running it.
 
@@ -88,7 +94,10 @@ def main():
     ap.add_argument("--only", nargs="+")
     ap.add_argument("--models", nargs="+")
     ap.add_argument("--date", help="MMDDYY of the experiment folder to add runs to (default: today)")
+    ap.add_argument("--phase", choices=["all", "emit", "build", "run"], default="all")
+    ap.add_argument("--jobs", type=int, default=None, help="parallel nvcc builds for --phase build")
     args = ap.parse_args()
+    builds = []  # --phase build: (label, nvcc command, log path)
 
     config_path = os.path.relpath(os.path.abspath(args.config), ROOT)
     cfg = json.load(open(os.path.join(ROOT, config_path)))
@@ -140,6 +149,25 @@ def main():
                           "--output", os.path.join(dirs["tables"], "output.json")])
             env = dict(os.environ, HF_HUB_OFFLINE="1",
                        **{k: os.path.expandvars(v) for k, v in run.get("env", {}).items()})
+            if system == "mpk_demo" and args.phase != "all":
+                if args.phase == "emit":
+                    cmd = [sys.executable, script] + driver_args + ["--emit-only", "--output-dir", dirs["tgraphs"]]
+                elif args.phase == "build":
+                    nvcc = os.path.join(dirs["tgraphs"], "nvcc_cmd.json")
+                    if not os.path.exists(nvcc):
+                        print(f"    no {nvcc}; run --phase emit first", flush=True)
+                        continue
+                    cmd = json.load(open(nvcc))
+                    so = cmd[cmd.index("-o") + 1]
+                    if os.path.exists(so) and os.path.getmtime(so) > os.path.getmtime(nvcc):
+                        print(f"    {tag} {name}: already built", flush=True)
+                        continue
+                    builds.append((f"{tag} {name}", cmd, os.path.join(dirs["traces"], "nvcc.log")))
+                    continue
+                else:
+                    cmd = cmd + ["--prebuilt-kernel", dirs["tgraphs"]]
+            elif args.phase in ("emit", "build"):
+                continue
             print(f"=== {tag} {name}: {shlex.join(cmd)}", flush=True)
             if args.dry_run:
                 continue
@@ -164,7 +192,8 @@ def main():
                      "--format=csv,nounits", "-lms", "100", "-i", "0"], stdout=smi_log)
             t0 = time.time()
             limit = run.get("timeout_s", cfg.get("timeout_s", 1200))
-            with open(os.path.join(dirs["traces"], "run.log"), "w") as log:
+            log_name = "emit.log" if args.phase == "emit" else "run.log"
+            with open(os.path.join(dirs["traces"], log_name), "w") as log:
                 # Own process group, so a hung run and every child it started (vLLM, SGLang) can be killed.
                 proc = subprocess.Popen(cmd, cwd=cwd, env=env, stdout=log, stderr=subprocess.STDOUT,
                                         start_new_session=True)
@@ -187,7 +216,10 @@ def main():
                 if os.path.exists(p) and k and os.path.exists(k) and filecmp.cmp(p, k, shallow=False):
                     os.remove(p)
 
-            log_tail = open(os.path.join(dirs["traces"], "run.log")).read().splitlines()[-30:]
+            log_tail = open(os.path.join(dirs["traces"], log_name)).read().splitlines()[-30:]
+            if args.phase == "emit":
+                print(f"    emit exit={rc} wall={wall:.0f}s", flush=True)
+                continue
             run_json = {
                 "config": config_path, "run": name, "model": model, "system": system,
                 "command": shlex.join(cmd), "env_overrides": run.get("env", {}),
@@ -202,6 +234,32 @@ def main():
             json.dump(run_json, open(os.path.join(dirs["tables"], "run.json"), "w"), indent=2)
             latency = next((l for l in reversed(log_tail) if "per-token latency" in l), "")
             print(f"    exit={rc} wall={wall:.0f}s {latency}", flush=True)
+
+    if builds and not args.dry_run:
+        run_builds(builds, args.jobs)
+
+
+def run_builds(builds, jobs):
+    """Run the emitted nvcc commands in parallel; each one is single-threaded and takes about a minute."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    def one(b):
+        label, cmd, log_path = b
+        t0 = time.time()
+        os.makedirs(os.path.dirname(log_path), exist_ok=True)
+        with open(log_path, "w") as log:
+            rc = subprocess.call(cmd, stdout=log, stderr=subprocess.STDOUT)
+        print(f"    build {label}: exit={rc} {time.time() - t0:.0f}s", flush=True)
+        return rc
+
+    jobs = jobs or int(os.environ.get("SLURM_CPUS_ON_NODE", os.cpu_count() or 1))
+    t0 = time.time()
+    with ThreadPoolExecutor(max_workers=jobs) as ex:
+        rcs = list(ex.map(one, builds))
+    print(f"=== built {len(builds)} kernels ({sum(r != 0 for r in rcs)} failed) in {time.time() - t0:.0f}s "
+          f"with {jobs} jobs", flush=True)
+    if any(rcs):
+        sys.exit(1)
 
 
 if __name__ == "__main__":

@@ -26,6 +26,26 @@
 #     (scripts/analysis/check_output_layer_dump.py). It also saves which rows of MPK's padded copy of the
 #     output-layer weights differ from the model's after the run, and the first 64 rows of each task's weights.
 #     Off by default.
+#   Week 2 (Anthony Song), all off by default; the fork flags need mirage at the team fork's `limo` branch:
+#   - --num-requests N decouples the number of requests (rows of `tokens`) from the batch slots
+#     (--max-num-batched-requests); MPK's offline scheduler admits the extra rows FIFO as slots free up.
+#   - --requests CSV takes per-request prompt and response lengths from a BurstGPT sample
+#     (data/burstgpt/qwen/*.csv: qwen_prompt_tokens, qwen_response_tokens; requests that do not fit in
+#     --max-seq-length are dropped, --requests-limit keeps the first K) and --response-lengths L1,... gives them
+#     by hand. Response lengths become the fork's `request_max_lengths` meta tensor (prompt + response), so each
+#     request stops at its own length; combine with --ignore-eos. Arrival times are not replayed (offline mode).
+#   - --profile-all-steps profiles every step instead of only the first (-DMPK_PROFILE_ALL_STEPS), with the
+#     scheduler on its own profiler tracks (-DMPK_PROFILER_SCHED_SLOTS) and a bounded buffer
+#     (-DTB_PROFILER_MAX_ENTRIES=--profiler-entries); --task-id-log also stores each worker entry's task id
+#     (-DMPK_TASK_ID_LOG), doubling the buffer. MPK's own CSV/Perfetto export is skipped in this mode (it does
+#     not know the layout and is slow at this size); --profiler-out saves the buffer plus its layout for
+#     limo/trace.py.
+#   - --memory-log PATH writes GPU memory (cudaMemGetInfo and the torch allocator) at each phase: start, model
+#     loaded, graph built (weights attached and reordered), kernel initialised (MPK's own cudaMallocs), after run.
+#   - --emit-only writes the task graph, generated CUDA and the nvcc command (with -arch=sm_80, so it also builds
+#     on a login node) to --output-dir and exits before nvcc; --prebuilt-kernel DIR then loads the launcher built
+#     from that command with MPK's load_mpk_kernel instead of compiling. Used by scripts/experiments/session.sh to
+#     run all nvcc builds in parallel instead of one per run on an idle GPU.
 import os as _os, sys as _sys
 _sys.path.insert(0, _os.path.join(_os.environ["MIRAGE_HOME"], "demo", "qwen3"))
 from models.modeling_qwen3 import Qwen3ForCausalLM, plan_qwen3_kv_cache
@@ -193,6 +213,20 @@ if __name__ == "__main__":
                         help="Limo: save the last step's output-layer input, scores and per-task maxima to this file")
     parser.add_argument("--profiler-entries", type=int, default=3000 * 128,
                         help="Limo: profiler buffer entries (uint64); upstream default 3000*128")
+    parser.add_argument("--num-requests", type=int, default=None,
+                        help="Limo: number of requests (default: --max-num-batched-requests)")
+    parser.add_argument("--requests", default=None, help="Limo: BurstGPT sample CSV with per-request lengths")
+    parser.add_argument("--requests-limit", type=int, default=None, help="Limo: keep the first K requests")
+    parser.add_argument("--response-lengths", default=None,
+                        help="Limo: comma-separated output tokens per request (fork: request_max_lengths)")
+    parser.add_argument("--profile-all-steps", action="store_true", help="Limo: profile every step (fork)")
+    parser.add_argument("--task-id-log", action="store_true", help="Limo: log task ids with profiler entries (fork)")
+    parser.add_argument("--profiler-out", default=None, help="Limo: torch.save the profiler buffer and layout here")
+    parser.add_argument("--memory-log", default=None, help="Limo: write GPU memory per phase (JSON) here")
+    parser.add_argument("--emit-only", action="store_true",
+                        help="Limo: write task graph, CUDA code and nvcc command to --output-dir, then exit")
+    parser.add_argument("--prebuilt-kernel", default=None,
+                        help="Limo: load the launcher built from --emit-only output in this directory")
     args = parser.parse_args()
     if args.do_sample and args.temperature <= 0.0:
         parser.error("--do-sample needs --temperature > 0 "
@@ -228,6 +262,48 @@ if __name__ == "__main__":
 
     print("Input arguments:", args)
     print(f"world_size({world_size}) rank({rank})")
+
+    # Limo: per-phase GPU memory (see the header).
+    _mem_phases = []
+
+    def _mem_phase(name):
+        if not args.memory_log:
+            return
+        torch.cuda.synchronize()
+        free, total = torch.cuda.mem_get_info()
+        _mem_phases.append({"phase": name, "used_gib": (total - free) / 2**30, "total_gib": total / 2**30,
+                            "torch_allocated_gib": torch.cuda.memory_allocated() / 2**30,
+                            "torch_reserved_gib": torch.cuda.memory_reserved() / 2**30,
+                            "torch_max_allocated_gib": torch.cuda.max_memory_allocated() / 2**30})
+        with open(args.memory_log, "w") as f:
+            json.dump({"phases": _mem_phases, "note": "used = cudaMemGetInfo total - free (whole GPU); "
+                       "used - torch_reserved = CUDA context + MPK's own cudaMalloc buffers + other processes"},
+                      f, indent=1)
+
+    # Limo: per-request lengths (see the header).
+    _req_prompt, _req_resp = None, None
+    if args.requests:
+        import csv as _csv
+        if not _os.path.isabs(args.requests):  # relative to the Limo root (runs start in their own folder)
+            args.requests = _os.path.join(_os.path.dirname(_os.path.abspath(__file__)), "..", "..", args.requests)
+        with open(args.requests) as f:
+            _rows = [(int(r["qwen_prompt_tokens"]), int(r["qwen_response_tokens"])) for r in _csv.DictReader(f)]
+        _n_all = len(_rows)
+        _rows = [(p_, r_) for p_, r_ in _rows if p_ >= 1 and r_ >= 1 and p_ + r_ <= args.max_seq_length]
+        if args.requests_limit:
+            _rows = _rows[:args.requests_limit]
+        assert _rows, "no request of --requests fits in --max-seq-length"
+        _req_prompt, _req_resp = [p_ for p_, _ in _rows], [r_ for _, r_ in _rows]
+        print(f"Limo: {len(_rows)} of {_n_all} requests from {args.requests} "
+              f"(fit in {args.max_seq_length} tokens; limit {args.requests_limit})")
+    else:
+        if args.prompt_lengths:
+            _req_prompt = [int(x) for x in args.prompt_lengths.split(",")]
+        if args.response_lengths:
+            _req_resp = [int(x) for x in args.response_lengths.split(",")]
+    if _req_prompt is not None and args.num_requests is None:
+        args.num_requests = len(_req_prompt)
+    _mem_phase("start")
     model_name = args.model
     torch.set_default_dtype(torch.bfloat16)
 
@@ -284,7 +360,7 @@ if __name__ == "__main__":
     kv_plan = model.model.kv_plan
     kv_plan.max_num_pages = max_num_pages
 
-    total_num_requests = 1 if not args.use_mirage else args.max_num_batched_requests
+    total_num_requests = 1 if not args.use_mirage else (args.num_requests or args.max_num_batched_requests)
     # get all model weight tensors
     tokens = torch.full((total_num_requests, args.max_seq_length), 0, dtype=torch.long, device="cuda")
 
@@ -323,16 +399,23 @@ if __name__ == "__main__":
         for i in range(model_inputs.input_ids.shape[-1]):
             tokens[r, i] = model_inputs.input_ids[0, i]
     prompt_lengths = torch.full((total_num_requests,), model_inputs.input_ids.shape[-1], dtype=torch.int, device="cuda")
-    if args.prompt_lengths:  # Limo: one synthetic prompt length per request
+    if _req_prompt is not None:  # Limo: one synthetic prompt length per request
         _sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__)))
         from baseline_common import synthetic_prompt_ids
-        _lens = [int(x) for x in args.prompt_lengths.split(",")]
+        _lens = _req_prompt
         assert len(_lens) == total_num_requests, "--prompt-lengths needs one length per request"
         assert max(_lens) < args.max_seq_length, "every prompt must be shorter than --max-seq-length"
         tokens.zero_()
         for r, n in enumerate(_lens):
             tokens[r, :n] = torch.tensor(synthetic_prompt_ids(n, seed=r), device="cuda")
         prompt_lengths = torch.tensor(_lens, dtype=torch.int, device="cuda")
+    request_max_lengths = None
+    if _req_resp is not None:  # Limo: per-request stop (fork's request_max_lengths)
+        assert len(_req_resp) == total_num_requests, "--response-lengths needs one length per request"
+        request_max_lengths = torch.clamp(
+            prompt_lengths + torch.tensor(_req_resp, dtype=torch.int, device="cuda"),
+            max=args.max_seq_length).to(torch.int32)
+    _mem_phase("model_loaded")
     positions = torch.arange(32768).unsqueeze(0).to(model.device)
     position_embeddings = model.model.rotary_emb(positions)
 
@@ -375,7 +458,7 @@ if __name__ == "__main__":
 
         if args.profiling:
             profiler_tensor = torch.zeros(
-                args.profiler_entries, dtype=torch.uint64, device="cuda"
+                args.profiler_entries * (2 if args.task_id_log else 1), dtype=torch.uint64, device="cuda"
             ).contiguous()
         else:
             profiler_tensor = None
@@ -415,6 +498,7 @@ if __name__ == "__main__":
                 "prompt_lengths": prompt_lengths,
                 "qo_indptr_buffer": qo_indptr_buffer,
                 **kv_meta_tensors,
+                **({"request_max_lengths": request_max_lengths} if request_max_lengths is not None else {}),
             },
             profiler_tensor=profiler_tensor,
             trace_name=args.trace_name,
@@ -913,7 +997,45 @@ if __name__ == "__main__":
         if args.kv_event_log:  # Limo: record KV page events; must be attached before compilation
             from mirage.mpk.kv_planner import KVEventLog
             kv_log = KVEventLog(mpk, kv_plan)
-        mpk.compile(output_dir=args.output_dir)
+        if args.profiling and args.profile_all_steps:  # Limo: fork instrumentation flags (see the header)
+            mpk.extra_compile_flags += ["-DMPK_PROFILE_ALL_STEPS", "-DMPK_PROFILER_SCHED_SLOTS",
+                                        f"-DTB_PROFILER_MAX_ENTRIES={args.profiler_entries}"]
+            if args.task_id_log:
+                mpk.extra_compile_flags += [f"-DMPK_TASK_ID_LOG={args.profiler_entries}"]
+        _mem_phase("graph_built")
+        if args.emit_only:  # Limo: stop before nvcc, keep the command (see the header)
+            import mirage.mpk.persistent_kernel as _pk
+
+            class _EmitOnly(Exception):
+                pass
+
+            def _record_nvcc(cmd, *a, **kw):
+                out = args.output_dir
+                cu = _os.path.join(out, f"test_rank{rank}.cu")
+                so = _os.path.join(out, f"mpk_launcher_rank{rank}.cpython-{_sys.version_info.major}"
+                                   f"{_sys.version_info.minor}-x86_64-linux-gnu.so")
+                cmd = [cu if c.endswith("test.cu") else so if c.endswith(".so") else
+                       "-arch=sm_80" if c == "-arch=native" else c for c in cmd]
+                with open(_os.path.join(out, "nvcc_cmd.json"), "w") as f:
+                    json.dump(cmd, f, indent=1)
+                mpk._save_kernel_metadata(_os.path.join(out, f"kernel_metadata_rank{rank}.json"))
+                raise _EmitOnly()
+
+            assert args.output_dir, "--emit-only needs --output-dir"
+            _pk.subprocess.check_call = _record_nvcc
+            try:
+                mpk.compile(output_dir=args.output_dir)
+            except _EmitOnly:
+                print(f"Limo: emitted task graph, CUDA code and nvcc command to {args.output_dir}")
+                raise SystemExit(0)
+        elif args.prebuilt_kernel:
+            mpk.load_mpk_kernel(args.prebuilt_kernel)
+        else:
+            mpk.compile(output_dir=args.output_dir)
+        _mem_phase("kernel_initialised")
+        if args.profiling and args.profile_all_steps:
+            _profiler_full = mpk.profiler_tensor
+            mpk.profiler_tensor = None  # Limo: the kernel keeps the pointer; skip MPK's export after the run
 
     # g = torch.cuda.CUDAGraph()
     stream = torch.cuda.Stream()
@@ -1004,6 +1126,15 @@ if __name__ == "__main__":
         ender.record()
         torch.cuda.synchronize()
         run_time = starter.elapsed_time(ender)
+        _mem_phase("after_run")
+        if args.profiling and args.profile_all_steps and args.profiler_out:  # Limo: buffer + layout for limo/trace.py
+            torch.save({"buffer": _profiler_full.cpu(), "max_entries": args.profiler_entries,
+                        "task_id_offset": args.profiler_entries if args.task_id_log else None,
+                        "num_workers": mpk.num_workers, "num_local_schedulers": mpk.num_local_schedulers,
+                        "run_time_ms": run_time, "step": step.cpu(), "prompt_lengths": prompt_lengths.cpu(),
+                        "request_max_lengths": None if request_max_lengths is None else request_max_lengths.cpu()},
+                       args.profiler_out)
+            print(f"Limo: saved profiler buffer to {args.profiler_out}")
         if kv_log is not None:  # Limo: dump KV page events (type 1 alloc, 2 free, 3 step boundary, 4 move)
             import csv as _csv, json as _json
             _ev = kv_log.log.cpu().tolist()
@@ -1032,7 +1163,7 @@ if __name__ == "__main__":
                         "prompt_lengths": prompt_lengths.cpu(), "tokens": tokens.cpu()}, args.dump_output_layer)
             print(f"Saved the output layer's last step to {args.dump_output_layer}")
         print("tokens.shape = ", tokens.shape)
-        for r in range(total_num_requests):
+        for r in range(min(total_num_requests, 8)):  # Limo: at most 8 (BurstGPT replays have hundreds)
             generated_ids = tokens[r, : step[r] + 1]
             response = tokenizer.decode(generated_ids, skip_special_tokens=True)
             print(response)

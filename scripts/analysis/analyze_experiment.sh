@@ -27,6 +27,13 @@ for exp in "$@"; do
     python "$A/profile_task_stats.py" "$stem.csv" "$exp/tables/$run" > /dev/null
     echo "profile  $run"
   done
+  # Week 2: whole-run profiles (driver --profiler-out) and KV page logs, per run (limo/trace.py).
+  for t in "$exp"/tables/*/; do
+    run=$(basename "$t")
+    [[ -f "$exp/traces/$run/profiler_full.pt" || -f "$t/kv_events.csv" ]] || continue
+    [[ -f "$t/run.json" ]] || continue
+    (cd "$ROOT" && python -m limo.trace run "$t" > /dev/null) && echo "trace    $run"
+  done
   python "$A/summarize_runs.py" "$exp" "$exp/tables"
   # Serving-system baselines (configs/system/baseline_*.json), if this experiment folder has any.
   if compgen -G "$exp/tables/pt_*" > /dev/null || compgen -G "$exp/tables/vllm_*" > /dev/null \

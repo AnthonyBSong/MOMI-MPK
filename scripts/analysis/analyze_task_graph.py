@@ -79,6 +79,7 @@ def purpose(name, malloc_bytes, used):
     return "other runtime tensor"
 
 
+MALLOC_RE = re.compile(r"cudaMalloc\(&(\w+),\s*(\d+)\)")
 EDGE_RE = re.compile(r"\[(\d+)\] (\d+):(\d+) -> (\d+):(\d+) guid=(\d+)(.*)")
 
 
@@ -136,7 +137,7 @@ def main():
 
     mallocs = {}
     for cu in cu_files:
-        for name, size in re.findall(r"cudaMalloc\(&(\w+),\s*(\d+)\)", open(cu).read()):
+        for name, size in MALLOC_RE.findall(open(cu).read()):
             mallocs[name] = int(size)
     by_cat = collections.defaultdict(int)
     for n, s in mallocs.items():
