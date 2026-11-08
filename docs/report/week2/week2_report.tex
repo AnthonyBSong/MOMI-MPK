@@ -215,7 +215,7 @@ The pool is wasted three ways, each a separate fix:
 \begin{figure}[H]\centering
 \includegraphics[width=0.92\linewidth]{../../../figures/week2/fig_kv_page_size.pdf}
 \caption{Qwen3-0.6B, BurstGPT typical window, 8 slots, the same pool bytes with three page sizes. Left: KV tokens handed
-out and written at every step. Right: the two small page sizes only. 64-token pages are rejected by MPK: pages must be
+out (light) and written (dark) at every step, one row per page size, each row on its own scale. 64-token pages are rejected by MPK: pages must be
 a multiple of its 128-token KV tile.}
 \end{figure}
 Time per token is the same with every page size (6.82\,ms with 4,096-token pages, 6.83 with 256, 6.82 with 128, as
@@ -223,7 +223,7 @@ reported by the driver for the first request).
 
 \begin{figure}[H]\centering
 \includegraphics[width=0.85\linewidth]{../../../figures/week2/fig_kv_slots.pdf}
-\caption{The same window with 1, 2, 4 and 8 batch slots (4,096-token pages): KV handed out at every step.}
+\caption{The same window with 1, 2, 4 and 8 batch slots (4,096-token pages): KV handed out at every step, one row per slot count, until the window finishes.}
 \end{figure}
 \textbf{More slots stop helping at 4.} Four and eight slots take the same 1,201--1,204 steps and never hold more than 5
 pages: with 8 tokens per step shared by every request, a prompt of a few hundred tokens takes dozens of steps, so few

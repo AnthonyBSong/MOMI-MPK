@@ -16,9 +16,13 @@ import sys
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
+from matplotlib import font_manager
+from matplotlib.colors import to_rgb
+from matplotlib.ticker import MaxNLocator
 
 EXP, DATE, OUT = sys.argv[1:4]
 PNG = "--png" in sys.argv[4:]
+SKETCH = "--sketch" in sys.argv[4:]  # hand-drawn look; writes fig_*_sketch.* next to the clean figures
 os.makedirs(OUT, exist_ok=True)
 MODELS = ["Qwen3-0.6B", "Qwen3-1.7B", "Qwen3-8B"]
 KV_BYTES = {"Qwen3-0.6B": 28 * 2 * 8 * 128 * 2, "Qwen3-1.7B": 28 * 2 * 8 * 128 * 2, "Qwen3-8B": 36 * 2 * 8 * 128 * 2}
@@ -35,7 +39,23 @@ plt.rcParams.update({
 })
 
 
+if SKETCH:
+    plt.rcParams["path.sketch"] = (0.9, 90, 2)  # (scale, length, randomness): wobbly strokes on every line and fill
+    for ttf in os.environ.get("SKETCH_FONT", "").split(os.pathsep):  # optional handwriting .ttf, e.g. xkcd-script
+        if ttf and os.path.exists(ttf):
+            font_manager.fontManager.addfont(ttf)
+            plt.rcParams["font.family"] = font_manager.FontProperties(fname=ttf).get_name()
+            plt.rcParams["font.size"] = 9.5
+
+
+def tint_rgb(hex_color, a):
+    """hex_color blended onto the surface at opacity a (an opaque fill, so overlaps stay clean in the PDF)."""
+    c, b = to_rgb(hex_color), to_rgb(SURFACE)
+    return tuple(a * ci + (1 - a) * bi for ci, bi in zip(c, b))
+
+
 def save(fig, name):
+    name += "_sketch" if SKETCH else ""
     fig.savefig(os.path.join(OUT, name + ".pdf"), metadata={"CreationDate": None})  # byte-reproducible
     if PNG:
         fig.savefig(os.path.join(OUT, name + ".png"), dpi=130)
@@ -100,35 +120,66 @@ ax.legend(loc="lower right", ncol=4, fontsize=7, bbox_to_anchor=(1.0, 1.0))
 ax.grid(axis="y", visible=False)
 save(fig, "fig_kv_used")
 
-# ---------------------------------------------------------------- KV by page size (timeline)
-fig, axes = plt.subplots(1, 2, figsize=(7.4, 2.7))
+# ---------------------------------------------------------------- KV over time: small multiples
+# One row per configuration, shared step axis. Light fill: KV tokens handed out (whole pages); dark fill: KV tokens
+# written. The gap between them is the waste, and each row carries its own y scale so no zoom panel is needed.
+def kv_rows(ax, rws, page, color, label, note, x_end, written_fill=True):
+    x = [int(r["pass"]) for r in rws]
+    alloc = [int(r["live_pages"]) * page / 1e3 for r in rws]
+    written = [int(r["sim_live_tokens"]) / 1e3 for r in rws]
+    ax.fill_between(x, alloc, step="post", color=tint_rgb(color, 0.22), linewidth=0)
+    ax.step(x, alloc, where="post", color=color, linewidth=0.9)
+    if written_fill:
+        ax.fill_between(x, written, color=color, linewidth=0)
+    ax.set_xlim(0, x_end)
+    ax.set_ylim(0, max(alloc) * 1.18)
+    ax.yaxis.set_major_locator(MaxNLocator(2, integer=False, min_n_ticks=2))
+    ax.grid(axis="x", visible=False)
+    ax.spines["left"].set_bounds(0, max(alloc))
+    ax.text(0.0, 1.04, label, transform=ax.transAxes, ha="left", va="bottom", fontsize=8,
+            fontweight="normal" if SKETCH else "bold", color=INK)
+    ax.text(1.0, 1.04, note, transform=ax.transAxes, ha="right", va="bottom", fontsize=7.5, color=INK2)
+    if x[-1] < x_end * 0.97:
+        ax.annotate(f"done, step {x[-1]:,}", (x[-1], 0), xytext=(4, 3), textcoords="offset points", fontsize=7,
+                    color=INK2, ha="left", va="bottom")
+
+
+def kv_legend(ax, color, written=True):
+    from matplotlib.patches import Patch
+    h = [Patch(facecolor=tint_rgb(color, 0.22), edgecolor=color, linewidth=0.9, label="handed out (whole pages)")]
+    if written:
+        h.append(Patch(facecolor=color, label="written (live KV tokens)"))
+    ax.legend(handles=h, loc="lower right", bbox_to_anchor=(1.0, 1.2), ncol=2, fontsize=7.5,
+              handlelength=1.4, borderaxespad=0.2)
+
+
 pr = [("w2_burst_typ_R8", 4096), ("w2_burst_typ_R8_page256", 256), ("w2_burst_typ_R8_page128", 128)]
-for k, ax in enumerate(axes):
-    for color, (run, page) in zip(S, pr):
-        if k == 1 and page == 4096:
-            continue
-        rws, s = kv("Qwen3-0.6B", run)
-        ax.step([int(r["pass"]) for r in rws], [int(r["live_pages"]) * page / 1e3 for r in rws], where="post",
-                color=color, linewidth=1.6,
-                label=f"allocated, {page}-token pages ({s['mean_live_tokens_over_allocated']:.0%} written)")
-    rws, _ = kv("Qwen3-0.6B", pr[0][0])
-    ax.plot([int(r["pass"]) for r in rws], [int(r["sim_live_tokens"]) / 1e3 for r in rws], color=INK,
-            linewidth=0.9, linestyle=":", label="written (live KV tokens)")
-    ax.set_xlabel("step")
-    ax.legend(loc="upper left", fontsize=6.5)
-axes[0].set_ylabel("KV tokens (thousands)")
-axes[1].set_title("zoom: 256- and 128-token pages", fontsize=8.5, loc="left")
+data = [kv("Qwen3-0.6B", run) + (page,) for run, page in pr]
+x_end = max(len(r) for r, _, _ in data)
+fig, axes = plt.subplots(len(pr), 1, figsize=(7.2, 3.3), sharex=True, gridspec_kw={"hspace": 0.5})
+for ax, (rws, s, page) in zip(axes, data):
+    kv_rows(ax, rws, page, S[0], f"{page:,}-token pages",
+            f"{s['mean_live_tokens_over_allocated']:.0%} of what is handed out is written", x_end)
+kv_legend(axes[0], S[0])
+axes[-1].set_xlabel("step")
+fig.supylabel("KV tokens (thousands)", fontsize=8.5, x=0.035)
 save(fig, "fig_kv_page_size")
 
 # ---------------------------------------------------------------- KV by slots
-fig, ax = plt.subplots(figsize=(7.2, 2.4))
-for color, R in zip(S, [1, 2, 4, 8]):
-    rws, s = kv("Qwen3-0.6B", f"w2_burst_typ_R{R}")
-    ax.step([int(r["pass"]) for r in rws], [int(r["live_pages"]) * 4096 / 1e3 for r in rws], where="post",
-            color=color, linewidth=1.6, label=f"{R} slot{'s' if R > 1 else ''}: {len(rws):,} steps")
-ax.set_xlabel("step")
-ax.set_ylabel("allocated KV tokens (thousands)")
-ax.legend(loc="upper right")
+data = [(R,) + kv("Qwen3-0.6B", f"w2_burst_typ_R{R}") for R in [1, 2, 4, 8]]
+x_end = max(len(r) for _, r, _ in data)
+fig, axes = plt.subplots(len(data), 1, figsize=(7.2, 3.5), sharex=True, sharey=True, gridspec_kw={"hspace": 0.55})
+for ax, (R, rws, s) in zip(axes, data):
+    kv_rows(ax, rws, 4096, S[0], f"{R} slot{'s' if R > 1 else ''}",
+            f"{len(rws):,} steps, at most {s['max_live_pages']} page{'s' if s['max_live_pages'] > 1 else ''}",
+            x_end, written_fill=False)
+ax.set_ylim(0, 5 * 4.096 * 1.18)
+for ax in axes:
+    ax.set_yticks([0, 10, 20])
+    ax.spines["left"].set_bounds(0, 20)
+kv_legend(axes[0], S[0], written=False)
+axes[-1].set_xlabel("step")
+fig.supylabel("allocated KV tokens (thousands)", fontsize=8.5, x=0.035)
 save(fig, "fig_kv_slots")
 
 # ---------------------------------------------------------------- memory phases
