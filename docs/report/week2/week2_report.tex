@@ -2,11 +2,14 @@
 \usepackage[margin=0.9in]{geometry}
 \usepackage{graphicx,booktabs,amssymb,xcolor,array,tabularx,enumitem,float}
 \usepackage[hidelinks]{hyperref}
-\usepackage[font=small,labelformat=empty,labelsep=none]{caption}
+\usepackage[font=small,labelfont=bf,labelsep=period]{caption}
 \newcolumntype{Y}{>{\raggedright\arraybackslash}X}
 \definecolor{ok}{HTML}{008300}
+\definecolor{wk}{HTML}{6250d6}
 \newcommand{\done}{\textcolor{ok}{\checkmark\ done}}
 \newcommand{\nottask}{\textcolor{gray}{next week}}
+% Reference to a figure or table of the week-1 report: \wone{page}{what it shows}
+\newcommand{\wone}[2]{\textcolor{wk}{[W1 p.\,#1: #2]}}
 \setlist{itemsep=1pt,topsep=2pt}
 \setlength{\parskip}{3pt}\setlength{\parindent}{0pt}\sloppy
 \setcounter{secnumdepth}{0}
@@ -14,51 +17,81 @@
 \title{\vspace{-1.2cm}CS5470 Team 16 (Limo): Week 2 Report\\[2pt]
 \large Task-graph parser, buffer lifetimes and the static bound, MPK instrumentation,\\ and how much of the KV cache MPK actually uses}
 \author{Anthony Song}
-\date{November 5, 2026}
+\date{November 5, 2026; revised November 8, 2026}
 
 \begin{document}
 \maketitle
 \vspace{-0.6cm}
 
 \section{Summary}
-Every week-2 item in the team's plan (\texttt{docs/week2.md}) is done, and so are three items planned for week 3: the
-MPK changes that let the profiler cover a whole run. All 19 GPU runs (plus 3 Qwen3-8B graph writes) were made in a single interactive session that
-used \textbf{397 seconds of one A100}; the same runs as in week 1 would have taken about half an hour.
+Week 1 showed \emph{where} MPK's GPU memory sits: a 7--9\,GiB KV cache pool, duplicated weights, and only 3--4\,MiB
+of intermediate buffers. Week 2 measures \emph{how much of it is actually used over time}, on the real kernel, under
+real traffic. Every week-2 item in the team's plan (\texttt{docs/week2.md}) is done, plus three items planned for
+week 3. All 19 GPU runs (and 3 Qwen3-8B graph writes) took \textbf{397 seconds of one A100}.
 \begin{itemize}
-\item \textbf{The KV cache is where the memory is, and almost none of it is used.} In MPK's default setup on BurstGPT
-  traffic, the KV cache pool is 7\,GiB of the 9.8\,GiB Qwen3-0.6B uses. At its busiest, 31\% of the pool is handed out
-  to requests and 1.9\% holds a token; over a whole run, 0.8\% holds a token on average.
+\item \textbf{The KV pool is where the memory is, and almost none of it is used.} It is 71\% of the 9.8\,GiB Qwen3-0.6B
+  uses (Figure~\ref{fig:phases}). On BurstGPT traffic, at the busiest step 31\% of it is handed out to requests and
+  1.9\% holds a token (Figure~\ref{fig:kvused}). This is week 1's simulated result, now confirmed on real MPK.
 \item \textbf{Smaller pages fix most of it.} With MPK's 4,096-token pages, 95\% of every page handed out is never
-  written. With 128-token pages, the smallest MPK accepts, 76\% is written, and 15 times less KV memory is handed out,
-  with no measurable change in time per token.
-\item \textbf{Intermediate buffers are not worth a planner at the step sizes the A100 runs.} The task-graph lifetime
-  analysis gives a peak of 2.4\,MiB at 8 tokens per step, against 2.8--3.6\,MiB allocated. At 512 tokens per step the
-  peak is 151--154\,MiB, of which 150\,MiB is the logits buffer, so the planned last-token gather matters more than
-  any reuse plan.
-\item \textbf{MPK can now replay real traffic and be profiled for a whole run.} Five small MPK changes on the team's
-  fork, all off by default: whole-run profiling, a task id on every profiler entry, the profiler-header bug fixed, and
-  a per-request output length, so BurstGPT's response lengths run on the real kernel instead of a simulator.
+  written. With 128-token pages, the smallest MPK accepts, 76\% is written, about 15 times less KV memory is handed out,
+  and time per token does not change (Figure~\ref{fig:pagesize}).
+\item \textbf{Intermediate buffers are not worth a planner at the step sizes the A100 runs.} Their true peak is 2.4\,MiB
+  at 8 tokens per step, against 2.8--3.6\,MiB allocated. At 512 tokens per step the peak is 151--154\,MiB, of which
+  150\,MiB is the logits buffer (Figure~\ref{fig:static}). Gathering only the last token's logits matters more than any
+  reuse plan.
+\item \textbf{MPK can now replay real traffic and be profiled for a whole run.} Five small changes on the team's MPK
+  fork, all off by default, remove the week-1 limits on profiling and on per-request output length.
 \end{itemize}
 
-All code, configuration files and result tables are in the Limo repository, branch \texttt{anthony/week2}: results
+Week-1 references are written \wone{n}{\ldots}: page $n$ of the week-1 report (version of November 6, in the shared
+clone). All code, configuration files and result tables are in the Limo repository, branch \texttt{anthony/week2},
 under \url{experiments/Qwen3-0.6B_110526/}, \url{experiments/Qwen3-1.7B_110526/} and \url{experiments/Qwen3-8B_110526/};
-the MPK changes on the fork's \texttt{limo} branch (the \texttt{mirage/} submodule). Raw task graphs, profiles (up to
-470\,MB of task rows per run) and nvcc logs are not in git.
+the MPK changes are on the fork's \texttt{limo} branch (the \texttt{mirage/} submodule). Raw task graphs, profiles (up
+to 470\,MB of task rows per run) and nvcc logs are not in git.
+
+\section{From week 1 to week 2}
+Each row takes a week-1 finding, the question it left open, and where this report answers it.
+\begin{table}[H]\centering\small
+\caption{How the week-2 results follow from week 1.}\label{tab:bridge}
+\begin{tabularx}{\linewidth}{@{}Y Y Y@{}}\toprule
+Week 1 found & Open question & Week 2 answer \\\midrule
+The KV pool is 7--9\,GiB; one request touches 1 of its 16 pages \wone{4}{memory by purpose}, \wone{8}{memory that could be released} &
+How much is used with many requests and real request lengths, on real MPK? &
+At the busiest step, at most 31\% handed out and 1.9\% written (Figures~\ref{fig:phases}, \ref{fig:kvused}) \\
+In the simulator, 96\% of MPK's KV slots hold no token in the busiest BurstGPT minute \wone{7}{BurstGPT KV timeline} &
+Does real MPK behave like the simulator? &
+Yes: real MPK leaves 96.1\% of handed-out KV empty in the busiest window and 94.8\% in the typical one (Table~\ref{tab:kv}) \\
+vLLM's 16-token blocks leave 2.9\% empty \wone{7}{BurstGPT} &
+How close can MPK get by changing only the page size? &
+128-token pages: 24\% empty, at the same speed (Figure~\ref{fig:pagesize}) \\
+Under bursts up to 55 requests wait; 8 requests give only 4.2--4.4 times the throughput of one \wone{3}{time per token}, \wone{7}{BurstGPT} &
+Would more batch slots help? &
+No: 4 and 8 slots finish in the same number of steps; the limit is 8 tokens per step (Figure~\ref{fig:slots}) \\
+Intermediates are 2.8--3.6\,MiB at 8 tokens per step, and the logits buffer is 65--85\% of them \wone{5}{intermediates vs.\ tokens per step} &
+What is the most that is ever live at once? &
+2.36--2.41\,MiB, set by the logits buffer (Figures~\ref{fig:lifetimes}--\ref{fig:static}) \\
+Only the first step can be profiled: 3.24\,ms, workers 30\% busy \wone{6}{one profiled step} &
+What do the decoding steps look like? &
+Every step is now profiled: the prompt step reproduces week 1; a decoding step takes 2.22\,ms (Figure~\ref{fig:steps}) \\
+Matrix multiplications are 84/92/96\% of task time \wone{7}{task time by type} &
+Is decoding different? &
+Even more so: 94/97/99\% (Figure~\ref{fig:tasktypes}) \\\bottomrule
+\end{tabularx}
+\end{table}
 
 \section{Completion checklist}
-
 \begin{table}[H]\centering\small
 \caption{Week-2 deliverables in \texttt{docs/week2.md}.}
 \begin{tabularx}{\linewidth}{@{}l l Y@{}}\toprule
 Item & Status & What exists now \\\midrule
 Task-graph parser (2.1) & \done & \texttt{limo/tgraph.py}: tasks, events, dependency graph, byte ranges, and one record per write of every buffer with its readers \\
 Lifetimes and the static bound (2.2) & \done & \texttt{limo/lifetimes.py}: live range of every value, peak live bytes, which buffers may share memory, and a pooled plan; one table over all 12 task graphs \\
-Graph visualizations (2.3) & \done & operator graph, collapsed task graph, one layer in full, lifetime chart (\texttt{scripts/figure-gen/week2\_graphs.py}) \\
+Graph visualizations (2.3) & \done & dataflow of one layer, linearized layer, lifetimes, live bytes (\texttt{scripts/figure-gen/tgraph\_figs.py}, \texttt{tgraph\_paper\_figs.py}) \\
 Parsers for profiles and KV logs (2.4) & \done & \texttt{limo/trace.py}: whole-run profiler buffer, KV page event log, the two joined per step \\
-MPK instrumentation design (2.5) & \done, built & five commits on the fork instead of a design; see below \\
+MPK instrumentation design (2.5) & \done, built & five commits on the fork instead of a design; see Setup \\
 BurstGPT replay on MPK (3) & \done & real MPK, each request with its own prompt and response length, more requests than batch slots \\
 GPU runs (4) & \done & 19 runs on three models, one session \\
-Tests & \done & 21 CPU tests (\texttt{pytest tests/}), on hand-built graphs, buffers and KV logs \\\bottomrule
+Tests & \done & 21 CPU tests (\texttt{pytest tests/}) on hand-built graphs, buffers and KV logs \\\bottomrule
 \end{tabularx}
 \end{table}
 
@@ -66,7 +99,7 @@ Tests & \done & 21 CPU tests (\texttt{pytest tests/}), on hand-built graphs, buf
 \caption{Items from \texttt{PLANNING.md} that this week touches.}
 \begin{tabularx}{\linewidth}{@{}Y l Y@{}}\toprule
 Request & Status & Result \\\midrule
-3.1 Memory graph: classify every allocation, live range of every intermediate, peak, sum and pooled size & \done & table below; the parser reproduces every count of week 1 \\
+3.1 Memory graph: classify every allocation, live range of every intermediate, peak, sum and pooled size & \done & Table~\ref{tab:static}; the parser reproduces every count of week 1 \\
 3.2 KV interval graph: live token bytes against page bytes against pool bytes, offline and BurstGPT & \done & per step for every run, on the real kernel \\
 3.3 Live-versus-allocated timelines, level 2 (task id in the profiler) and its overhead & partly & task ids logged and joined for every step; profiler overhead 1.3--3.2\%; per-buffer timelines are next week \\
 3.4 Last-token logits gather & \nottask & now clearly the largest intermediate saving \\
@@ -79,15 +112,17 @@ Hardware, models and software are those of week 1 (A100-SXM4-40GB, Qwen3-0.6B, 1
 \begin{itemize}
 \item \textbf{MPK}: the team fork's \texttt{limo} branch, five commits on upstream \texttt{4d09bba}. Each is off unless a
   compile flag or an extra input turns it on, so an unmodified run is exactly upstream's. All are in MPK's headers and
-  Python code, which MPK compiles with every run, so no rebuild of MPK's C++ library is needed.
+  Python code, which MPK compiles with every run, so MPK's C++ library is not rebuilt. Three of them lift limits listed
+  in \wone{9}{limitations table}:
   \begin{itemize}
   \item \texttt{MPK\_PROFILE\_ALL\_STEPS}: keep generating when profiling (MPK ended every request after one step), with
     a bound on the profiler buffer so a full buffer drops entries instead of overwriting memory.
   \item \texttt{MPK\_PROFILER\_SCHED\_SLOTS}: the scheduler kernel writes its own profiler tracks. This fixes the week-1
-    export crash, which came from the scheduler overwriting the workers' header and part of their entries.
+    export crash, caused by the scheduler overwriting the workers' header and part of their entries.
   \item \texttt{MPK\_TASK\_ID\_LOG}: each worker entry also stores the task's id and step, so every entry joins to the
     task graph exactly.
-  \item \texttt{request\_max\_lengths}: each request stops at its own length, so BurstGPT response lengths run exactly.
+  \item \texttt{request\_max\_lengths}: each request stops at its own length, so BurstGPT response lengths run on real
+    MPK. In week 1 this was only possible in the simulator \wone{7}{BurstGPT}.
   \item a hook for extra compile flags.
   \end{itemize}
 \item \textbf{Workload}: as in week 1 (at most 512 tokens per request, 8 tokens per step, 16 KV pages of 4,096
@@ -96,42 +131,170 @@ Hardware, models and software are those of week 1 (A100-SXM4-40GB, Qwen3-0.6B, 1
   window, and the 8-request set of week 1. All requests are queued at time zero; MPK admits them in order as batch
   slots free up.
 \item \textbf{Run driver}: options for many requests per run, per-request lengths, whole-run profiling, and GPU memory
-  recorded after each phase of a run (model loaded, weights attached, kernel initialized, after the run).
+  recorded after each phase of a run.
 \end{itemize}
 
 \textbf{How the GPU time was kept small.} In week 1 every MPK run spent 60--80\,s with the GPU idle while nvcc compiled
-the kernel. MPK can load a kernel built earlier, so each run is now split in three phases:
-\begin{enumerate}[itemsep=1pt]
-\item write the task graph and the nvcc command, without compiling;
-\item compile all kernels in parallel;
-\item run each from its prebuilt kernel.
-\end{enumerate}
-The Perlmutter login node has an A100 with the same 108 processors and compute capability, so the first two phases ran
-there for Qwen3-0.6B and 1.7B at no GPU cost. Qwen3-8B does not fit next to other users on that GPU, so its three graphs
-were written in the session and compiled in the background while the smaller models ran. A run now takes 10 to 37\,s.
-The session started with one check run and would have stopped unless it generated exactly 64 tokens; every run had a
-5-minute limit (\texttt{scripts/experiments/week2\_session.sh}).
+the kernel \wone{5}{memory over time}. MPK can load a kernel built earlier, so each run is now split in three phases:
+(1) write the task graph and the nvcc command without compiling; (2) compile all kernels in parallel; (3) run each from
+its prebuilt kernel. The Perlmutter login node has an A100 with the same 108 processors and compute capability, so the
+first two phases ran there for Qwen3-0.6B and 1.7B at no GPU cost. Qwen3-8B does not fit next to other users on that
+GPU, so its three graphs were written in the session and compiled in the background while the smaller models ran. A
+run now takes 10 to 37\,s. The session started with one check run that had to generate exactly 64 tokens, and every
+run had a 5-minute limit (\texttt{scripts/experiments/week2\_session.sh}).
 
 \section{Results}
 
-\subsection{Task graphs, buffer lifetimes and the static bound}
-The parser reproduces every count of week 1 (7,596 tasks, 1,838 events and 298 tensors for Qwen3-0.6B at 8 tokens per
-step; 14,316 tasks for Qwen3-8B), finds no cycle, and every one of the 20,659 to 113,827 memory accesses per graph lies
-inside its buffer. MPK reuses one buffer per role across all layers, so a buffer has many values: \texttt{rmsnorm\_out}
-is written 57 times per step (65 for Qwen3-8B). The analysis therefore works per value, one write and its readers, and
-lets two values share memory only if every access of one comes before every access of the other in the task graph,
-never because of the order observed in a trace: tasks run in parallel.
+\subsection{1. Where the GPU memory goes, phase by phase}
+Week 1 split MPK's memory by purpose after the run \wone{4}{memory by purpose}. This week the driver records memory
+after each phase of the run, so the same split can be built up in the order MPK allocates it.
+\begin{figure}[H]\centering
+\includegraphics[width=0.92\linewidth]{../../../figures/week2/fig_memory_phases.pdf}
+\caption{GPU memory in use after a one-request run, built up phase by phase. The KV pool is separated from the
+``model loaded'' phase by its known size (65,536 tokens $\times$ layers $\times$ K and V $\times$ 8 heads $\times$ 128
+values $\times$ 2 bytes); the rest of that phase is the weights and PyTorch's allocator cache. The totals equal week 1's
+to the hundredth of a GiB \wone{4}{memory by purpose}. Source: \texttt{tables/w2\_r1/memory\_phases.json}.}
+\label{fig:phases}
+\end{figure}
+\begin{itemize}
+\item \textbf{The KV pool is the largest single item for the two small models}: 71\% of Qwen3-0.6B's memory and 49\% of
+  Qwen3-1.7B's. For Qwen3-8B the weights are larger, and the pool is 25\%.
+\item \textbf{MPK's own allocations at kernel start} (0.56, 1.77 and 8.46\,GiB) are almost all the reordered weight
+  copies week 1 found (0.55, 1.75 and 8.44\,GiB); the intermediates are 3--4\,MiB of them. The ``weights attached'' step
+  is the padded output-layer copy (0.30, 0.60, 1.18\,GiB). Together these are week 1's ``duplicated weights''
+  \wone{8}{memory that could be released}.
+\item \textbf{Nothing grows during the run} (0.02\,GiB), as week 1's memory timeline showed \wone{5}{memory over time}:
+  everything is allocated up front, so any saving has to come from allocating less, not from freeing during the run.
+\end{itemize}
+
+\subsection{2. How much of the KV cache is used}
+Week 1 estimated that 15 of the 16 KV pages are never touched by one request, and that under BurstGPT traffic 96\% of
+MPK's KV slots hold no token, but the second number came from a simulator \wone{7}{BurstGPT KV timeline}. This week
+the same question is answered on real MPK: pages handed out come from MPK's KV page event log, and tokens written from
+each request's known lengths under MPK's admission order (exact now that every request stops at its own length; the
+step count matches the real log to within one step).
 
 \begin{figure}[H]\centering
-\includegraphics[width=0.85\linewidth]{../../../figures/week2/fig_static_bound.pdf}
-\caption{MPK's intermediate buffers: what MPK allocates, the largest amount live at one point of the task graph, and
-the size of a pool that places MPK's whole buffers by their live ranges. Sizes for 64 and 512 tokens per step come
-from the generated code; those configurations do not compile on the A100.}
+\includegraphics[width=0.95\linewidth]{../../../figures/week2/fig_kv_used.pdf}
+\caption{Each bar is the whole KV pool (7\,GiB; 9\,GiB for Qwen3-8B) at the busiest step of a run, the step with the
+most pages handed out. Dark: KV slots that hold a token. Light: slots in pages handed out to a request but not written.
+Gray: pages no request holds. The gray part is the ``KV pages never touched'' of \wone{8}{memory that could be released},
+now measured under batched, real-length traffic. Qwen3-0.6B unless noted.}
+\label{fig:kvused}
 \end{figure}
 
 \begin{table}[H]\centering\small
-\caption{Static bound, MiB (\texttt{experiments/Qwen3-0.6B\_110526/tables/static\_bound\_all.csv}). ``Used'' leaves out the
-five buffers no task touches on one GPU.}
+\caption{KV cache by run, as a share of the 65,536-token pool, Qwen3-0.6B unless noted
+(\texttt{tables/<run>/kv\_summary.json}, \texttt{kv\_steps.csv}). ``Peak'' is the largest value over the run; the last
+column is the share of handed-out KV that holds a token, averaged over the run.}\label{tab:kv}
+\footnotesize
+\begin{tabular}{@{}lrrrrrr@{}}\toprule
+Run & Steps & \shortstack[r]{Most pages\\at once} & \shortstack[r]{Peak\\handed out} & \shortstack[r]{Peak\\written} &
+\shortstack[r]{Average\\written} & \shortstack[r]{Written / handed\\out, average} \\\midrule
+8 requests to 512 tokens, 8 slots & 644 & 8 & 50\% & 4.8\% & 2.4\% & 6.9\% \\
+BurstGPT typical, 1 slot & 2,664 & 1 & 6.2\% & 0.8\% & 0.3\% & 5.3\% \\
+BurstGPT typical, 2 slots & 1,593 & 2 & 12.5\% & 1.2\% & 0.6\% & 5.3\% \\
+BurstGPT typical, 4 slots & 1,204 & 4 & 25\% & 1.7\% & 0.8\% & 5.2\% \\
+BurstGPT typical, 8 slots & 1,201 & 5 & 31\% & 1.9\% & 0.8\% & 5.2\% \\
+\quad 256-token pages & 1,201 & 8 & 3.1\% & 1.9\% & 0.8\% & 59\% \\
+\quad 128-token pages & 1,201 & 12 & 2.3\% & 1.9\% & 0.8\% & 76\% \\
+BurstGPT busiest, 256 requests, 8 slots & 8,296 & 3 & 19\% & 0.8\% & 0.3\% & 3.9\% \\
+Qwen3-1.7B and Qwen3-8B, typical, 8 slots & 1,201 & 5 & 31\% & 1.9\% & 0.8\% & 5.2\% \\\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Real MPK agrees with week 1's simulator.} Week 1 simulated 96\% of MPK's allocated KV slots empty in the
+busiest BurstGPT minute (Qwen3-1.7B) \wone{7}{BurstGPT}. Real MPK leaves 96.1\% empty in the busiest window and 94.8\%
+in the typical one (one minus the last column), and in the busiest window never holds more than 3 pages at once. The results are the same for all three models, because MPK's page policy depends only on request lengths.
+
+The pool is wasted in three separate ways, each with its own fix:
+\begin{enumerate}[itemsep=1pt]
+\item \textbf{The pool size is set by hand.} Sixteen pages is a fixed setting; at most 31\% of it was handed out on
+  BurstGPT traffic, 15\% on average (gray in Figure~\ref{fig:kvused}).
+\item \textbf{Pages are far larger than requests.} A request holds a whole 4,096-token page but uses at most 512 tokens,
+  most only a few hundred, so 95\% of what is handed out is never written (light blue in Figure~\ref{fig:kvused}).
+\item \textbf{Demand comes and goes.} The tokens written rise as requests generate and fall when they finish; the
+  average is 40\% of the peak (Figure~\ref{fig:replay}).
+\end{enumerate}
+
+\subsection{3. Smaller KV pages}
+\begin{figure}[H]\centering
+\includegraphics[width=0.92\linewidth]{../../../figures/week2/fig_kv_page_size.pdf}
+\caption{BurstGPT typical window, 8 slots, the same pool with three page sizes. Light: KV tokens in pages handed out.
+Dark: KV tokens written. One row per page size; \textbf{each row has its own vertical scale} (the top row's scale is about
+ten times the others'). The dark area is the same in all three rows; only the light area shrinks. 64-token pages are
+rejected by MPK: pages must be a multiple of its 128-token KV tile.}
+\label{fig:pagesize}
+\end{figure}
+With 4,096-token pages the written tokens are a thin sliver at the bottom of the top row; with 128-token pages they fill
+most of each page. Over the run, 128-token pages hand out about 15 times less KV memory (1.0\% of the pool on average
+against 14.8\%). This closes most of the gap to vLLM's 16-token blocks seen in week 1 \wone{7}{BurstGPT}: 24\% of
+handed-out KV is empty, against 95\% with 4,096-token pages and 2.9\% in vLLM. Time per token does not change (6.82\,ms
+with 4,096-token pages, 6.83 with 256, 6.82 with 128, as reported by the driver for the first request).
+
+\subsection{4. More batch slots}
+Week 1 found that 8 requests give MPK only 4.2--4.4 times the throughput of one \wone{3}{time per token}, and that
+under bursts requests wait because 8 tokens per step must carry every prompt \wone{7}{BurstGPT}. Varying the number of
+slots on the same window shows where the limit is.
+\begin{figure}[H]\centering
+\includegraphics[width=0.92\linewidth]{../../../figures/week2/fig_kv_slots.pdf}
+\caption{BurstGPT typical window with 1, 2, 4 and 8 batch slots (4,096-token pages): KV pages held at every step, until
+the window finishes. Dashed: the slot limit, the most requests that may hold a page at once.}
+\label{fig:slots}
+\end{figure}
+\textbf{More slots stop helping at 4.} With 1 and 2 slots the pages held sit at the slot limit, so slots are the
+bottleneck. With 4 and 8 the window takes the same 1,201--1,204 steps and the 8-slot run never holds more than 5 pages:
+with 8 tokens per step shared by every request, a prompt of a few hundred tokens takes dozens of steps, so few requests
+are ever in flight. The limit is tokens per step, which the A100 attention task caps near 48 \wone{9}{limitations table},
+not slots or KV memory.
+
+\subsection{5. Task graphs, buffer lifetimes and the static bound}
+The parser reproduces every count of the week-1 task-graph table \wone{6}{task-graph table}: 7,596 tasks, 1,838 events
+and 298 tensors for Qwen3-0.6B at 8 tokens per step, and 14,316 tasks for Qwen3-8B. It finds no cycle, and every one of
+the 20,659 to 113,827 memory accesses per graph lies inside its buffer.
+
+\begin{figure}[H]\centering
+\includegraphics[width=0.92\linewidth]{../../../figures/week2/Qwen3-0.6B_mpk_8tok_tg_dataflow.pdf}
+\caption{Qwen3-0.6B, one transformer layer as MPK's task graph builds it. Boxes are operators (with the number of tasks
+each is split into); arrows are the buffers they write and read, with sizes at 8 tokens per step. Every layer reuses
+the same buffers, which is why week 1's per-step Gantt chart repeats 28 times \wone{6}{one profiled step}.}
+\label{fig:dataflow}
+\end{figure}
+MPK uses one buffer per role across all layers, so a buffer holds many values over a step: \texttt{rmsnorm\_out} is
+written 57 times per step (65 for Qwen3-8B). The analysis therefore works per value (one write and its readers), and
+lets two values share memory only if every access of one comes before every access of the other in the task graph,
+never because of an order seen in one trace: tasks run in parallel.
+
+\begin{figure}[H]\centering
+\includegraphics[width=0.85\linewidth]{../../../figures/week2/Qwen3-0.6B_mpk_8tok_lifetimes.pdf}
+\caption{Qwen3-0.6B, 8 tokens per step, first two layers. Top: the live range of each value, from its write to its
+last read, over the levels of the task graph (one level per operator). Bottom: kibibytes live at each level. The two
+residual-stream buffers (\texttt{attn\_proj\_out}, \texttt{mlp\_out}) live longest because the residual add reads them
+half a layer later.}
+\label{fig:lifetimes}
+\end{figure}
+
+\begin{figure}[H]\centering
+\includegraphics[width=0.85\linewidth]{../../../figures/week2/Qwen3-0.6B_mpk_8tok_live_bytes.pdf}
+\caption{The bottom panel of Figure~\ref{fig:lifetimes} over the whole model (log scale). Each layer peaks at
+160\,KiB; the peak of the step, 2.36\,MiB, is at the output layer, where the logits buffer \texttt{argmax\_in} is
+live. Dashed: what MPK allocates; dotted: a pool that places MPK's whole buffers by their live ranges.}
+\label{fig:livebytes}
+\end{figure}
+
+\begin{figure}[H]\centering
+\includegraphics[width=0.92\linewidth]{../../../figures/week2/fig_static_bound.pdf}
+\caption{The static bound for every model and step size. Outline: intermediate memory MPK allocates (the same values as
+week 1's chart of intermediates against tokens per step \wone{5}{intermediates vs.\ tokens per step}). Filled: the most
+that is live at once, split into the logits buffer and everything else. Each panel has its own scale.
+*Sizes for 64 and 512 tokens per step come from the generated code; those configurations do not compile on the A100.}
+\label{fig:static}
+\end{figure}
+
+\begin{table}[H]\centering\small
+\caption{Static bound, MiB (\texttt{experiments/Qwen3-0.6B\_110526/tables/static\_bound\_all.csv}). ``Used'' leaves out
+the five buffers no task touches on one GPU \wone{9}{insights}. ``Pooled'' places MPK's whole buffers by their live
+ranges.}\label{tab:static}
 \begin{tabular}{@{}llrrrr@{}}\toprule
 Model & Tokens per step & Allocated & Used & Peak live & Pooled \\\midrule
 Qwen3-0.6B & 8 / 64 / 512 & 2.76 / 22.1 / 176.5 & 2.65 / 21.2 / 169.5 & 2.36 / 18.9 / 151.0 & 2.37 / 18.9 / 151.5 \\
@@ -139,164 +302,102 @@ Qwen3-1.7B & 8 / 64 / 512 & 3.01 / 24.1 / 192.5 & 2.85 / 22.8 / 182.5 & 2.38 / 1
 Qwen3-8B & 8 / 64 / 512 & 3.63 / 29.1 / 232.6 & 3.32 / 26.6 / 212.5 & 2.41 / 19.3 / 154.0 & 2.41 / 19.3 / 154.5 \\\bottomrule
 \end{tabular}
 \end{table}
-
-\begin{figure}[H]\centering
-\includegraphics[width=0.85\linewidth]{../../../figures/week2/Qwen3-0.6B_mpk_8tok_lifetimes.pdf}
-\caption{Qwen3-0.6B, 8 tokens per step. Top: the live range of each of the 229 intermediate values over the levels of
-the task graph (one level per operator). Bottom: bytes live at each level; the peak, 2.36\,MiB, is at the output
-layer, where the logits buffer \texttt{argmax\_in} and the last normalization output are live together.}
-\end{figure}
-
 \begin{itemize}
-\item \textbf{The logits buffer sets the peak in every model.} At 512 tokens per step it is 150\,MiB of the 151--154\,MiB
-  peak, which is why the three models have nearly the same peak. Inside a transformer layer at most 10\,MiB is live
-  (Qwen3-0.6B, 512 tokens per step).
+\item \textbf{The logits buffer sets the peak in every model.} At 512 tokens per step it is 150\,MiB of the
+  151--154\,MiB peak, which is why the three models have nearly the same peak (Figure~\ref{fig:static}). Inside a
+  transformer layer at most 10\,MiB is live (Qwen3-0.6B, 512 tokens per step). Week 1 predicted this from buffer sizes
+  alone \wone{5}{intermediates vs.\ tokens per step}; the lifetime analysis confirms the logits are also what is live
+  at the peak.
 \item \textbf{Placing whole buffers reaches the bound.} Pooling MPK's buffers as they are, which a rewrite of the
   \texttt{cudaMalloc} lines can do, gives the same size as placing every value separately. The saving is 0.28\,MiB at
-  8 tokens per step and 18--58\,MiB at 512.
+  8 tokens per step and 18--58\,MiB at 512, against a 7--9\,GiB KV pool.
 \end{itemize}
 
-\subsection{Where the GPU memory goes, phase by phase}
-\begin{figure}[H]\centering
-\includegraphics[width=0.85\linewidth]{../../../figures/week2/fig_memory_phases.pdf}
-\caption{GPU memory in use after each phase of a one-request run. Blue is memory PyTorch allocated (weights, KV pool,
-the driver's tensors); orange is everything else, which is the CUDA context plus the \texttt{cudaMalloc} calls in MPK's
-generated code.}
-\end{figure}
-\begin{table}[H]\centering\small
-\caption{Growth of GPU memory by phase, GiB (\texttt{tables/w2\_r1/memory\_phases.json}).}
-\begin{tabular}{@{}lrrrr@{}}\toprule
-Model & Model and KV pool loaded & Weights attached to MPK & MPK's own allocations & Total \\\midrule
-Qwen3-0.6B & 8.49 & 0.30 & 0.56 & 9.80 \\
-Qwen3-1.7B & 11.44 & 0.60 & 1.77 & 14.24 \\
-Qwen3-8B & 25.49 & 1.18 & 8.46 & 35.57 \\\bottomrule
-\end{tabular}
-\end{table}
-The totals equal week 1's to the hundredth of a GiB. MPK's own allocations are almost all reordered weight copies
-(0.55, 1.75 and 8.44\,GiB in week 1); its intermediates are 3--4\,MiB of them. The ``weights attached'' step is the
-padded copy of the output layer.
-
-\subsection{How much of the KV cache is used}
-\begin{figure}[H]\centering
-\includegraphics[width=0.92\linewidth]{../../../figures/week2/fig_kv_used.pdf}
-\caption{KV cache: the pool MPK reserves, the most it hands out to requests at once, the most KV tokens written at once,
-and the average written over the run. Pages handed out come from MPK's KV page event log; tokens written come from each
-request's known lengths under MPK's admission order (exact, because every request now stops at its own length; the
-step count matches the real log to within one step).}
-\end{figure}
-\begin{table}[H]\centering\small
-\caption{KV cache by run, Qwen3-0.6B unless noted (\texttt{tables/<run>/kv\_summary.json}). Pool: 65,536 tokens, 7.0\,GiB
-(9.0\,GiB for Qwen3-8B).}
-\footnotesize
-\begin{tabular}{@{}lrrrrr@{}}\toprule
-Run & Steps & \shortstack[r]{Most pages\\at once} & \shortstack[r]{Peak handed out\\(share of pool)} & \shortstack[r]{Peak written\\(share of pool)} & \shortstack[r]{Written / handed\\out, average} \\\midrule
-8 requests to 512 tokens, 8 slots & 644 & 8 & 50\% & 4.8\% & 6.9\% \\
-BurstGPT typical, 1 slot & 2,664 & 1 & 6.2\% & 0.8\% & 5.3\% \\
-BurstGPT typical, 2 slots & 1,593 & 2 & 12.5\% & 1.2\% & 5.3\% \\
-BurstGPT typical, 4 slots & 1,204 & 4 & 25\% & 1.7\% & 5.2\% \\
-BurstGPT typical, 8 slots & 1,201 & 5 & 31\% & 1.9\% & 5.2\% \\
-\quad 256-token pages & 1,201 & 8 & 3.1\% & 1.9\% & 59\% \\
-\quad 128-token pages & 1,201 & 12 & 2.3\% & 1.9\% & 76\% \\
-BurstGPT busiest, 256 requests, 8 slots & 8,296 & 3 & 19\% & 0.8\% & 3.9\% \\
-Qwen3-1.7B and Qwen3-8B, typical, 8 slots & 1,201 & 5 & 31\% & 1.9\% & 5.2\% \\\bottomrule
-\end{tabular}
-\end{table}
-
-The pool is wasted three ways, each a separate fix:
-\begin{enumerate}[itemsep=1pt]
-\item \textbf{The pool is set by hand.} Sixteen pages is a fixed setting; at most 31\% of it was ever handed out on
-  BurstGPT traffic, 15\% on average.
-\item \textbf{Pages are far larger than requests.} A request holds a whole 4,096-token page but uses at most 512
-  tokens, most only a few hundred, so 95\% of what is handed out is never written.
-\item \textbf{Demand comes and goes.} The tokens written rise as requests generate and fall when they finish; the
-  average is 40\% of the peak.
-\end{enumerate}
-
-\begin{figure}[H]\centering
-\includegraphics[width=0.92\linewidth]{../../../figures/week2/fig_kv_page_size.pdf}
-\caption{Qwen3-0.6B, BurstGPT typical window, 8 slots, the same pool bytes with three page sizes. Left: KV tokens handed
-out (light) and written (dark) at every step, one row per page size, each row on its own scale. 64-token pages are rejected by MPK: pages must be
-a multiple of its 128-token KV tile.}
-\end{figure}
-Time per token is the same with every page size (6.82\,ms with 4,096-token pages, 6.83 with 256, 6.82 with 128, as
-reported by the driver for the first request).
-
-\begin{figure}[H]\centering
-\includegraphics[width=0.85\linewidth]{../../../figures/week2/fig_kv_slots.pdf}
-\caption{The same window with 1, 2, 4 and 8 batch slots (4,096-token pages): KV handed out at every step, one row per slot count, until the window finishes.}
-\end{figure}
-\textbf{More slots stop helping at 4.} Four and eight slots take the same 1,201--1,204 steps and never hold more than 5
-pages: with 8 tokens per step shared by every request, a prompt of a few hundred tokens takes dozens of steps, so few
-requests are ever in flight. The limit is tokens per step, which the A100 attention task caps near 48 (week 1), not
-slots or KV memory.
-
-\subsection{Whole-run profiles}
-With the fork's flags the profiler now covers every step, and every worker entry carries its task id and step. Each
-step of a one-request run has exactly 7,595 tasks, every task of the 7,596-task graph except task 0 (Qwen3-0.6B), and the profile's scheduling passes
-line up one to one with the KV log's (806 and 806 in the replay below), so KV events get times without a kernel change.
+\subsection{6. Whole-run profiles}
+Week 1 could profile only the first step of a run \wone{6}{one profiled step}. With the fork's flags the profiler now
+covers every step, and every worker entry carries its task id and step. Each step of a one-request run has exactly
+7,595 tasks, every task of the 7,596-task graph except task 0 (Qwen3-0.6B), and the profile's scheduling passes line up
+one to one with the KV log's (806 and 806 in the replay below), so KV events get times without a kernel change.
 
 \begin{figure}[H]\centering
 \includegraphics[width=0.85\linewidth]{../../../figures/week2/fig_step_times.pdf}
-\caption{Time of every step of a one-request run (39-token prompt, 64 generated tokens), from the first task to the last
-task of each step. The first five steps fill the prompt 8 tokens at a time.}
+\caption{Time of every step of a one-request run (39-token prompt, 64 generated tokens), from the first task to the
+last task of each step. The first five steps fill the prompt 8 tokens at a time. Diamonds: week 1's single profiled
+step (3.24, 4.88 and 15.05\,ms) \wone{6}{one profiled step}.}
+\label{fig:steps}
 \end{figure}
+\textbf{The new instrumentation does not change what the profiler sees}: the prompt steps match week 1's diamonds
+(3.23 against 3.24\,ms for Qwen3-0.6B, and 29\% against 30\% of workers busy). A decoding step is about a third
+faster than a prompt step. Week 1 estimated that 8 prompt tokens cost 1.14--1.42 times one generated token
+\wone{9}{insights}; the measured ratio is 1.45, 1.27 and 1.16.
+
 \begin{figure}[H]\centering
-\includegraphics[width=0.85\linewidth]{../../../figures/week2/fig_task_types_steps.pdf}
-\caption{Task time per step added up over the 96 workers, prompt steps against generation steps (median step).}
+\includegraphics[width=0.92\linewidth]{../../../figures/week2/fig_task_types_steps.pdf}
+\caption{Task time per step summed over the 96 workers, by task type, for a prompt step and a decoding step (median
+step). The prompt rows are week 1's chart of task time by type \wone{7}{task time by type}, now with decoding next to
+them.}
+\label{fig:tasktypes}
 \end{figure}
+Matrix multiplications are 84, 92 and 96\% of a prompt step's task time, as in week 1, and 94, 97 and 99\% of a
+decoding step: decoding has one token of attention instead of eight.
+
 \begin{table}[H]\centering\small
 \caption{Whole-run profiles, one request (\texttt{tables/w2\_r1\_prof\_all/}, \texttt{traces/w2\_r1\_prof\_all/tasks.csv}).}
 \begin{tabular}{@{}lrrr@{}}\toprule
  & Qwen3-0.6B & Qwen3-1.7B & Qwen3-8B \\\midrule
 Prompt step (8 tokens), median & 3.23 ms & 4.84 ms & 14.99 ms \\
-Generation step, median & 2.22 ms & 3.82 ms & 12.90 ms \\
-Workers busy, prompt / generation step & 29\% / 38\% & 46\% / 55\% & 66\% / 75\% \\
+Decoding step, median & 2.22 ms & 3.82 ms & 12.90 ms \\
+Workers busy, prompt / decoding step & 29\% / 38\% & 46\% / 55\% & 66\% / 75\% \\
 Time per token without / with the profiler & 1.479 / 1.526 ms & 2.514 / 2.577 ms & 8.515 / 8.628 ms \\
 Profiler overhead & 3.2\% & 2.5\% & 1.3\% \\
 Profiler entries for the run & 1.28 M & 1.40 M & 2.26 M \\\bottomrule
 \end{tabular}
 \end{table}
-The prompt step reproduces week 1's single profiled step (3.24\,ms and 30\% busy for Qwen3-0.6B), so the new
-instrumentation does not change what the profiler sees.
 
 \begin{figure}[H]\centering
 \includegraphics[width=0.85\linewidth]{../../../figures/week2/fig_replay_timeline.pdf}
-\caption{Qwen3-0.6B, the first 16 requests of the BurstGPT typical window, 8 slots, profiled at every step. Top: time of
-each step. Bottom: KV tokens written and requests holding KV, from the KV log of the same run.}
+\caption{Qwen3-0.6B, the first 16 requests of the BurstGPT typical window, 8 slots, profiled at every step. Top: time
+of each step. Middle: requests holding a KV page. Bottom: KV tokens written. This is the real-MPK counterpart of week
+1's simulated BurstGPT timeline \wone{7}{BurstGPT KV timeline}, now with time per step.}
+\label{fig:replay}
 \end{figure}
-Step time follows the requests in flight: about 3\,ms while a prompt is being filled next to other requests, about
-2.3\,ms once one request is left generating alone, and it rises slowly within each stretch as the KV read by attention
-grows. The profile's buffer (16 million entries) filled after 2.13 of the run's 2.39\,s; the scheduling passes, on their
-own tracks, are complete.
+\textbf{Step time follows the requests in flight.} About 3\,ms while a prompt is being filled next to other requests,
+about 2.3\,ms once one request is left generating alone, and it rises slowly within each stretch as the KV read by
+attention grows. Each sawtooth in the bottom panel is requests generating (KV rises 8 tokens per step) and then one
+finishing (KV drops). The profile's buffer (16 million entries) filled after 2.13 of the run's 2.39\,s; the
+scheduling passes, on their own tracks, are complete.
 
 \section{Insights for Limo}
 \begin{table}[H]\centering\small
-\caption{Measures behind the insights (8 tokens per step, BurstGPT typical window, 8 slots unless noted).}
+\caption{Measures behind the insights (8 tokens per step, BurstGPT typical window, 8 slots unless noted), next to
+the week-1 measures they extend \wone{8}{insights table}.}
 \begin{tabular}{@{}lrrr@{}}\toprule
  & Qwen3-0.6B & Qwen3-1.7B & Qwen3-8B \\\midrule
 KV pool, share of all GPU memory used & 71\% & 49\% & 25\% \\
+\quad week 1: KV pages never touched, one request & 6.6 GiB & 6.6 GiB & 8.4 GiB \\
 KV pool written at the busiest step & 1.9\% & 1.9\% & 1.9\% \\
 KV handed out that is written, 4,096-token pages & 5.2\% & 5.2\% & 5.2\% \\
 \quad with 128-token pages & 76\% & -- & -- \\
 Intermediates: allocated / peak live (MiB) & 2.76 / 2.36 & 3.01 / 2.38 & 3.63 / 2.41 \\
-Reordered weight copies (GiB, week 1) & 0.55 & 1.75 & 8.44 \\\bottomrule
+Week 1: duplicated weights (GiB) & 0.8 & 2.3 & 9.6 \\\bottomrule
 \end{tabular}
 \end{table}
 \begin{itemize}
-\item \textbf{The KV cache is the memory to plan, not the intermediates.} On the step sizes the A100 runs, lifetime
+\item \textbf{The KV cache is the memory to plan, not the intermediates.} At the step sizes the A100 runs, lifetime
   planning of intermediates saves under 1\,MiB, while the KV pool is 7--9\,GiB and at most 2--5\% of it holds a token.
-  ``Lifetime-guided'' memory planning pays off when it uses the lifetimes of requests (how long each holds KV and how
-  much) to choose the page size and the pool size.
-\item \textbf{Page size first.} 128-token pages cut the KV handed out 15 times at no measured cost in time. It is a
-  setting, not a code change.
+  ``Lifetime-guided'' memory planning pays off when it uses the lifetimes of \emph{requests} (how long each holds KV and
+  how much) to choose the page size and the pool size.
+\item \textbf{Page size first.} 128-token pages cut the KV handed out about 15 times at no measured cost in time. It is
+  a setting, not a code change.
 \item \textbf{Pool size second.} Sizing the pool from the measured demand and the static bound (free memory minus
   weights minus the 2.4\,MiB, or 154\,MiB at 512 tokens per step, of intermediates) is the vLLM approach and turns the
   freed gigabytes into room for more requests or longer contexts.
 \item \textbf{Freed memory becomes throughput only if more requests can run at once.} On the A100, 8 tokens per step
-  limit MPK to a few requests in flight whatever the slots and memory. Lifting the attention limit of about 48 tokens per
-  step is what would let the saved memory serve more traffic.
+  limit MPK to a few requests in flight whatever the slots and memory (Figure~\ref{fig:slots}). Lifting the attention
+  limit of about 48 tokens per step is what would let the saved memory serve more traffic.
 \item \textbf{Two intermediate items are still worth doing:} the last-token logits gather, which removes the 150\,MiB
-  peak at 512 tokens per step, and the reordered weight copies, the largest static item for Qwen3-8B (8.4\,GiB).
+  peak at 512 tokens per step, and the duplicated weights of week 1, the largest static item for Qwen3-8B (9.6\,GiB,
+  Figure~\ref{fig:phases}).
 \end{itemize}
 
 \section{Problems found this week}
@@ -311,8 +412,8 @@ The driver prints time per token for the first request only & per-token numbers 
 Task graphs of the batched week-1 runs (\texttt{fix\_b8\_128tok}) are empty on CFS & not usable for the bound & the week-2 runs saved their graphs \\\bottomrule
 \end{tabularx}
 \end{table}
-The output-layer bug of week 1 is still open; it does not affect this week's results, which depend on lengths, time and
-memory, not on which tokens are generated.
+The output-layer bug of week 1 \wone{9}{wrong output-layer scores} is still open. It does not affect this week's
+results, which depend on lengths, time and memory, not on which tokens are generated.
 
 \section{What this means for the proposal}
 \begin{itemize}
