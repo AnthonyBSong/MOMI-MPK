@@ -1,1 +1,1 @@
-# Limo: Lifetime Guided Memory Optimization for Megakernel Inference
+# Limo: Lifetime Guided Memory Optimization for Megakernel Inference in MPK
