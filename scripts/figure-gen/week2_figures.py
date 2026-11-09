@@ -101,43 +101,64 @@ axes[0].legend(loc="lower left", ncol=3, bbox_to_anchor=(0.0, 1.12), fontsize=7.
 save(fig, "fig_static_bound")
 
 # ---------------------------------------------------------------- KV: pool vs allocated vs written
-runs = [("Qwen3-0.6B", "w2_kvlog8", "8 requests to 512 tokens, 8 slots"),
-        ("Qwen3-0.6B", "w2_burst_typ_R1", "BurstGPT typical, 1 slot"),
-        ("Qwen3-0.6B", "w2_burst_typ_R8", "BurstGPT typical, 8 slots"),
-        ("Qwen3-0.6B", "w2_burst_peak_R8", "BurstGPT busiest, 256 requests, 8 slots"),
-        ("Qwen3-0.6B", "w2_burst_typ_R8_page128", "BurstGPT typical, 8 slots, 128-token pages"),
-        ("Qwen3-8B", "w2_burst_typ_R8", "Qwen3-8B, BurstGPT typical, 8 slots")]
-# Each bar is the whole KV pool (100%), split at the busiest step of the run (the step with the most pages handed
-# out) into: holds a token / handed out to a request but empty / never handed out. Linear axis, so the bar lengths are
-# the real proportions; the week-1 "KV pages never touched" segment is the gray part.
-fig, ax = plt.subplots(figsize=(7.2, 2.7))
-segs = [("written: holds a KV token", S[0]), ("handed out to a request, but empty", tint_rgb(S[0], 0.3)),
-        ("never handed out", "#d9d8d3")]
-print("fig_kv_used: run, pool GiB, busiest step, handed-out %, written-at-busiest %, mean written %")
-for i, (m, run, label) in enumerate(runs):
-    rws, s = kv(m, run)
-    page = 128 if "page128" in run else 256 if "page256" in run else 4096
-    pool_gib = POOL_TOKENS * KV_BYTES[m] / 2**30
-    busiest = max(rws, key=lambda r: (int(r["live_pages"]), int(r["sim_live_tokens"])))
-    alloc = int(busiest["live_pages"]) * page / POOL_TOKENS
-    written = int(busiest["sim_live_tokens"]) / POOL_TOKENS
-    mean_written = sum(int(r["sim_live_tokens"]) for r in rws) / len(rws) / POOL_TOKENS
-    print(f"  {m} {run}: {pool_gib:.1f} GiB, step {busiest['pass']}, {alloc:.1%}, {written:.2%}, {mean_written:.2%}")
-    y = len(runs) - 1 - i
-    left = 0
-    for (name, color), v in zip(segs, [written, alloc - written, 1 - alloc]):
-        ax.barh(y, v * 100, 0.62, left=left * 100, color=color, label=name if i == 0 else None, edgecolor=SURFACE,
-                linewidth=0.6)
-        left += v
-    ax.annotate(f"{written:.1%} written, {alloc:.0%} handed out", (alloc * 100, y), xytext=(4, 0),
-                textcoords="offset points", va="center", fontsize=7, color=INK)
-    ax.annotate(f"{pool_gib:.0f} GiB", (100, y), xytext=(4, 0), textcoords="offset points", va="center", fontsize=7,
-                color=INK2)
-ax.set_xlim(0, 100)
-ax.set_yticks(range(len(runs)), [r[2] for r in runs][::-1], fontsize=7.5)
-ax.set_xlabel("share of the KV cache pool at the busiest step (%)  ·  right: pool size")
-ax.legend(loc="lower left", ncol=3, fontsize=7.5, bbox_to_anchor=(0.0, 1.0))
-ax.grid(axis="y", visible=False)
+# Two-level zoom for one representative run (BurstGPT typical window, 8 slots, Qwen3-0.6B) at its busiest step (the
+# step with the most pages handed out). Top bar: the whole pool, split into pages handed out to requests and pages no
+# request holds. Bottom bar: the handed-out part blown up to full width, split into KV slots that hold a token and
+# slots that stay empty. Each level has its own linear scale, so the 1.9% written is readable; the other runs give the
+# same picture (report table tab:kv), so they are left out.
+m, run = "Qwen3-0.6B", "w2_burst_typ_R8"
+rws, s = kv(m, run)
+page, B = 4096, KV_BYTES[m]
+busiest = max(rws, key=lambda r: (int(r["live_pages"]), int(r["sim_live_tokens"])))
+pages, written_tok = int(busiest["live_pages"]), int(busiest["sim_live_tokens"])
+gib = lambda tok: tok * B / 2**30
+pool_g, out_g, wr_g = gib(POOL_TOKENS), gib(pages * page), gib(written_tok)
+f_out = pages * page / POOL_TOKENS              # share of the pool handed out
+f_wr = written_tok / (pages * page)             # share of the handed-out part that is written
+print(f"fig_kv_used: {m} {run}, step {busiest['pass']}: {pages} pages, {written_tok} tokens written; "
+      f"pool {pool_g:.2f} GiB, handed out {out_g:.2f} GiB ({f_out:.1%}), written {wr_g:.3f} GiB "
+      f"({f_wr:.1%} of handed out, {written_tok / POOL_TOKENS:.2%} of pool)")
+
+C_OUT, C_WR, C_NEVER = tint_rgb(S[0], 0.3), S[0], "#d9d8d3"
+fig, ax = plt.subplots(figsize=(7.2, 2.3))
+ax.set_xlim(-1, 101)
+ax.set_ylim(-0.95, 2.6)
+ax.axis("off")
+H, Y1, Y2, GAP = 0.62, 1.55, 0.0, 0.4  # bar height, bar bottoms, surface gap between segments (data units of x)
+
+
+def seg(y, x0, x1, color):
+    ax.add_patch(plt.Rectangle((x0, y), x1 - x0, H, color=color, linewidth=0))
+
+
+# level 1: the whole pool
+seg(Y1, 0, f_out * 100 - GAP / 2, C_OUT)
+seg(Y1, f_out * 100 + GAP / 2, 100, C_NEVER)
+ax.text(0, Y1 + H + 0.12, f"Whole KV cache pool: {pool_g:.0f} GiB (16 pages of 4,096 tokens)", fontsize=8.5,
+        fontweight="bold", va="bottom")
+ax.text(f_out * 50, Y1 + H / 2, f"handed out to requests\n{out_g:.1f} GiB · {f_out:.0%}", ha="center", va="center",
+        fontsize=7.5)
+ax.text(f_out * 100 + (100 - f_out * 100) / 2, Y1 + H / 2,
+        f"never handed out: the pool size is set by hand\n{pool_g - out_g:.1f} GiB · {1 - f_out:.0%}", ha="center", va="center",
+        fontsize=7.5, color=INK)
+# zoom wedge from the handed-out segment to the full width of level 2
+ax.add_patch(plt.Polygon([(0, Y1), (f_out * 100 - GAP / 2, Y1), (100, Y2 + H), (0, Y2 + H)],
+                         closed=True, color=tint_rgb(S[0], 0.08), linewidth=0))
+for xa, xb in [(0, 0), (f_out * 100 - GAP / 2, 100)]:
+    ax.plot([xa, xb], [Y1, Y2 + H], color=tint_rgb(S[0], 0.45), linewidth=0.8)
+ax.text(1.5, (Y1 + Y2 + H) / 2, f"zoom: the {out_g:.1f} GiB handed out", fontsize=7.5, color=INK2, ha="left",
+        va="center", style="italic")
+# level 2: the handed-out pages
+seg(Y2, 0, f_wr * 100 - GAP / 2, C_WR)
+seg(Y2, f_wr * 100 + GAP / 2, 100, C_OUT)
+ax.text(f_wr * 100 + (100 - f_wr * 100) / 2, Y2 + H / 2,
+        f"handed out but empty: each request holds a whole 4,096-token page but writes at most 512 tokens\n"
+        f"{out_g - wr_g:.2f} GiB · {1 - f_wr:.0%} of what is handed out", ha="center", va="center", fontsize=7)
+ax.annotate(f"written: holds a KV token\n{wr_g:.2f} GiB · {f_wr:.0%} of what is handed out "
+            f"= {written_tok / POOL_TOKENS:.1%} of the pool",
+            (f_wr * 50, Y2), xytext=(0, -6), textcoords="offset points", ha="left", va="top", fontsize=7.5,
+            fontweight="bold", color=INK)
+ax.plot([f_wr * 50, f_wr * 50], [Y2 - 0.02, Y2 - 0.1], color=INK2, linewidth=0.7)
 save(fig, "fig_kv_used")
 
 # ---------------------------------------------------------------- KV over time: small multiples
