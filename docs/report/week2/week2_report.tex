@@ -369,6 +369,32 @@ attention grows. Each sawtooth in the bottom panel is requests generating (KV ri
 finishing (KV drops). The profile's buffer (16 million entries) filled after 2.13 of the run's 2.39\,s; the
 scheduling passes, on their own tracks, are complete.
 
+\subsection{7. Prefill versus decode}
+Prefill and decode run the same task graph; what changes is how many tokens a step carries. A prompt step fills all
+8 token slots, and a decoding step with one request fills one.
+
+\begin{figure}[H]\centering
+\includegraphics[width=\linewidth]{../../../figures/week2/fig_prefill_decode.pdf}
+\caption{Prefill against decode, Qwen3-0.6B, the one-request run of Figure~\ref{fig:steps} (39-token prompt in 5
+steps, then 63 decoding steps). Time per token is measured: the prompt steps' total time over 39 tokens, and the
+median decoding step, each from the start of one step to the start of the next. The bytes come from the task graph:
+the weight bytes all tasks of a step read (the same 1.11\,GiB every step), the intermediates' peak live bytes from the
+lifetime analysis (a decoding step holds one of the buffers' 8 token rows), and KV bytes as tokens $\times$ 112\,KiB,
+averaged over the run's steps. Script: \texttt{scripts/figure-gen/prefill\_decode\_figure.py}.}
+\label{fig:prefilldecode}
+\end{figure}
+\begin{itemize}
+\item \textbf{Decoding is 5.4 times slower per token} (2.24 against 0.41\,ms) \textbf{because it reads every weight
+  for one token.} Every step reads all 1.11\,GiB of weights, whatever it carries; a prompt step shares that over
+  8 tokens. This is the memory-bandwidth limit week 1 measured \wone{9}{insights}.
+\item \textbf{Decoding leaves 7/8 of the intermediate buffers empty}: they are sized for 8 tokens and hold one. It is
+  a large share but a small amount (0.29 of 2.76\,MiB), so it does not change the conclusion of
+  Section~5.
+\item \textbf{KV traffic flips.} A prompt step writes 8 tokens of KV and reads the prompt so far; a decoding step
+  writes one token and reads the whole context, 112\,KiB more at every step (7.8\,MiB on average here, about
+  56\,MiB at a 512-token context). The KV cache that has to stay resident is the one decoding reads.
+\end{itemize}
+
 \section{Insights for Limo}
 \begin{table}[H]\centering\small
 \caption{Measures behind the insights (8 tokens per step, BurstGPT typical window, 8 slots unless noted), next to
