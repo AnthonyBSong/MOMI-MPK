@@ -176,13 +176,12 @@ step count matches the real log to within one step).
 
 \begin{figure}[H]\centering
 \includegraphics[width=0.95\linewidth]{../../../figures/week2/fig_kv_used.pdf}
-\caption{Where the KV pool goes, Qwen3-0.6B on the BurstGPT typical window with 8 slots, at the busiest step (step
-877, the most pages handed out). Top: the whole 7\,GiB pool; 69\% is never handed out to any request. Bottom: the
-31\% that is handed out, enlarged; 94\% of it is never written, because a request holds a whole 4,096-token page and
-writes at most 512 tokens. Only 1.9\% of the pool holds a token. The top bar's gray part is the ``KV pages never
-touched'' of \wone{8}{memory that could be released}, now measured under batched, real-length traffic. Every other run
-gives the same picture (Table~\ref{tab:kv}). Pages handed out come from the KV page log; tokens written are computed from
-request lengths.}
+\caption{MPK's KV cache drawn as its 16 pages, at the busiest step of the BurstGPT typical window (Qwen3-0.6B,
+8 slots, step 877). Blue outline: a page held by a request; the blue fill and the number are the tokens that request
+has stored. Gray: pages no request holds, the ``KV pages never touched'' of \wone{8}{memory that could be released},
+now measured under batched, real-length traffic. Dashed: 512 tokens, the most any request can store, so no page can be
+more than one eighth full. Every other run gives the same picture (Table~\ref{tab:kv}). Pages held come from the KV page
+log; tokens stored are computed from request lengths. The order of the pages is for display.}
 \label{fig:kvused}
 \end{figure}
 
@@ -213,9 +212,9 @@ in the typical one (one minus the last column), and in the busiest window never 
 The pool is wasted in three separate ways, each with its own fix:
 \begin{enumerate}[itemsep=1pt]
 \item \textbf{The pool size is set by hand.} Sixteen pages is a fixed setting; at most 31\% of it was handed out on
-  BurstGPT traffic, 15\% on average (top bar of Figure~\ref{fig:kvused}).
+  BurstGPT traffic, 15\% on average (gray pages in Figure~\ref{fig:kvused}).
 \item \textbf{Pages are far larger than requests.} A request holds a whole 4,096-token page but uses at most 512 tokens,
-  most only a few hundred, so 95\% of what is handed out is never written (bottom bar of Figure~\ref{fig:kvused}).
+  most only a few hundred, so 95\% of what is handed out is never written (blue pages in Figure~\ref{fig:kvused}).
 \item \textbf{Demand comes and goes.} The tokens written rise as requests generate and fall when they finish; the
   average is 40\% of the peak (Figure~\ref{fig:replay}).
 \end{enumerate}

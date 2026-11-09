@@ -101,64 +101,66 @@ axes[0].legend(loc="lower left", ncol=3, bbox_to_anchor=(0.0, 1.12), fontsize=7.
 save(fig, "fig_static_bound")
 
 # ---------------------------------------------------------------- KV: pool vs allocated vs written
-# Two-level zoom for one representative run (BurstGPT typical window, 8 slots, Qwen3-0.6B) at its busiest step (the
-# step with the most pages handed out). Top bar: the whole pool, split into pages handed out to requests and pages no
-# request holds. Bottom bar: the handed-out part blown up to full width, split into KV slots that hold a token and
-# slots that stay empty. Each level has its own linear scale, so the 1.9% written is readable; the other runs give the
-# same picture (report table tab:kv), so they are left out.
+# The KV pool drawn as its 16 pages, at the busiest step (the most pages handed out) of one representative run:
+# BurstGPT typical window, 8 slots, Qwen3-0.6B. A page held by a request is outlined and filled from the bottom by the
+# tokens that request has stored (live tokens per request from the same simulator as kv_steps.csv, which sums to the
+# table's sim_live_tokens); unused pages are gray. A dashed line marks 512 tokens, the most any request can store, to
+# show why a 4,096-token page cannot be filled. Other runs give the same picture (report table tab:kv).
 m, run = "Qwen3-0.6B", "w2_burst_typ_R8"
 rws, s = kv(m, run)
-page, B = 4096, KV_BYTES[m]
+page, B, NPAGES, MAXLEN = 4096, KV_BYTES[m], 16, 512
 busiest = max(rws, key=lambda r: (int(r["live_pages"]), int(r["sim_live_tokens"])))
-pages, written_tok = int(busiest["live_pages"]), int(busiest["sim_live_tokens"])
+k, held = int(busiest["pass"]), int(busiest["live_pages"])
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
+from limo.trace import simulate_live_tokens
+cmd = json.load(open(os.path.join(tdir(m, run), "run.json")))["command"].split()
+sample = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", cmd[cmd.index("--requests") + 1])
+sim = simulate_live_tokens(sample, 8, 8, MAXLEN, page, NPAGES)
+per_req = []
+for q in sim["requests"]:
+    ev = [(int(round(t)), tok) for t, tok in q["kv_events"]]
+    for (s0, tok), nxt in zip(ev, ev[1:] + [(q["finish_step"] + 1, None)]):
+        if s0 <= k < nxt[0] and tok:
+            per_req.append(tok)
+assert len(per_req) == held and sum(per_req) == int(busiest["sim_live_tokens"]), (per_req, busiest)
+stored = sum(per_req)
 gib = lambda tok: tok * B / 2**30
-pool_g, out_g, wr_g = gib(POOL_TOKENS), gib(pages * page), gib(written_tok)
-f_out = pages * page / POOL_TOKENS              # share of the pool handed out
-f_wr = written_tok / (pages * page)             # share of the handed-out part that is written
-print(f"fig_kv_used: {m} {run}, step {busiest['pass']}: {pages} pages, {written_tok} tokens written; "
-      f"pool {pool_g:.2f} GiB, handed out {out_g:.2f} GiB ({f_out:.1%}), written {wr_g:.3f} GiB "
-      f"({f_wr:.1%} of handed out, {written_tok / POOL_TOKENS:.2%} of pool)")
+print(f"fig_kv_used: {m} {run}, step {k}: {held} of {NPAGES} pages held, tokens per request {per_req} "
+      f"= {stored} ({stored / (NPAGES * page):.2%} of the pool, {gib(stored):.3f} GiB)")
 
-C_OUT, C_WR, C_NEVER = tint_rgb(S[0], 0.3), S[0], "#d9d8d3"
-fig, ax = plt.subplots(figsize=(7.2, 2.3))
-ax.set_xlim(-1, 101)
-ax.set_ylim(-0.95, 2.6)
+fig, ax = plt.subplots(figsize=(7.2, 2.6))
+W, GAPX, HT = 1.0, 0.18, 2.4                                  # page width, gap, page height (= 4,096 tokens)
+y_of = lambda tok: tok / page * HT
+for i in range(NPAGES):
+    x = i * (W + GAPX)
+    if i < held:
+        ax.add_patch(plt.Rectangle((x, 0), W, HT, facecolor=tint_rgb(S[0], 0.1), edgecolor=S[0], linewidth=1.0))
+        ax.add_patch(plt.Rectangle((x, 0), W, y_of(per_req[i]), facecolor=S[0], linewidth=0))
+        ax.text(x + W / 2, HT * 0.62, f"{per_req[i]}", ha="center", va="center", fontsize=8, fontweight="bold",
+                color=INK)
+    else:
+        ax.add_patch(plt.Rectangle((x, 0), W, HT, facecolor="#ecebe7", edgecolor="#c9c8c3", linewidth=0.8))
+x_held = held * (W + GAPX) - GAPX
+x_all = NPAGES * (W + GAPX) - GAPX
+# 512-token line: the most one request can store
+ax.plot([-0.1, x_all + 0.1], [y_of(MAXLEN)] * 2, color=INK2, linewidth=0.8, linestyle=(0, (3, 2)))
+ax.text(x_all + 0.25, y_of(MAXLEN), "512 tokens: the most\na request can store", fontsize=7, color=INK2,
+        va="center", ha="left")
+ax.text(x_all + 0.25, HT, "4,096 tokens:\none page", fontsize=7, color=INK2, va="top", ha="left")
+# group labels under the pages
+for x0, x1, txt in [(0, x_held, f"{held} pages held by requests ({gib(held * page):.1f} GiB)\nblue, number: tokens each request stored"),
+                    (held * (W + GAPX), x_all, f"{NPAGES - held} pages never used ({gib((NPAGES - held) * page):.1f} GiB)")]:
+    ax.plot([x0, x0, x1, x1], [-0.08, -0.16, -0.16, -0.08], color=INK2, linewidth=0.8)
+    ax.text(x0 if x0 == 0 else (x0 + x1) / 2, -0.24, txt, ha="left" if x0 == 0 else "center", va="top",
+            fontsize=7.5, color=INK)
+ax.text(0, HT + 0.42, f"MPK's KV cache: 16 pages of 4,096 tokens = {gib(NPAGES * page):.0f} GiB", fontsize=9,
+        fontweight="bold", ha="left", va="bottom")
+ax.text(0, HT + 0.12, f"At the busiest step of BurstGPT traffic, requests store {stored:,} tokens in it: "
+        f"{stored / (NPAGES * page):.1%}", fontsize=8, color=INK, ha="left", va="bottom")
+ax.set_xlim(-0.15, x_all + 2.6)
+ax.set_ylim(-0.85, HT + 0.9)
+ax.set_aspect("auto")
 ax.axis("off")
-H, Y1, Y2, GAP = 0.62, 1.55, 0.0, 0.4  # bar height, bar bottoms, surface gap between segments (data units of x)
-
-
-def seg(y, x0, x1, color):
-    ax.add_patch(plt.Rectangle((x0, y), x1 - x0, H, color=color, linewidth=0))
-
-
-# level 1: the whole pool
-seg(Y1, 0, f_out * 100 - GAP / 2, C_OUT)
-seg(Y1, f_out * 100 + GAP / 2, 100, C_NEVER)
-ax.text(0, Y1 + H + 0.12, f"Whole KV cache pool: {pool_g:.0f} GiB (16 pages of 4,096 tokens)", fontsize=8.5,
-        fontweight="bold", va="bottom")
-ax.text(f_out * 50, Y1 + H / 2, f"handed out to requests\n{out_g:.1f} GiB · {f_out:.0%}", ha="center", va="center",
-        fontsize=7.5)
-ax.text(f_out * 100 + (100 - f_out * 100) / 2, Y1 + H / 2,
-        f"never handed out: the pool size is set by hand\n{pool_g - out_g:.1f} GiB · {1 - f_out:.0%}", ha="center", va="center",
-        fontsize=7.5, color=INK)
-# zoom wedge from the handed-out segment to the full width of level 2
-ax.add_patch(plt.Polygon([(0, Y1), (f_out * 100 - GAP / 2, Y1), (100, Y2 + H), (0, Y2 + H)],
-                         closed=True, color=tint_rgb(S[0], 0.08), linewidth=0))
-for xa, xb in [(0, 0), (f_out * 100 - GAP / 2, 100)]:
-    ax.plot([xa, xb], [Y1, Y2 + H], color=tint_rgb(S[0], 0.45), linewidth=0.8)
-ax.text(1.5, (Y1 + Y2 + H) / 2, f"zoom: the {out_g:.1f} GiB handed out", fontsize=7.5, color=INK2, ha="left",
-        va="center", style="italic")
-# level 2: the handed-out pages
-seg(Y2, 0, f_wr * 100 - GAP / 2, C_WR)
-seg(Y2, f_wr * 100 + GAP / 2, 100, C_OUT)
-ax.text(f_wr * 100 + (100 - f_wr * 100) / 2, Y2 + H / 2,
-        f"handed out but empty: each request holds a whole 4,096-token page but writes at most 512 tokens\n"
-        f"{out_g - wr_g:.2f} GiB · {1 - f_wr:.0%} of what is handed out", ha="center", va="center", fontsize=7)
-ax.annotate(f"written: holds a KV token\n{wr_g:.2f} GiB · {f_wr:.0%} of what is handed out "
-            f"= {written_tok / POOL_TOKENS:.1%} of the pool",
-            (f_wr * 50, Y2), xytext=(0, -6), textcoords="offset points", ha="left", va="top", fontsize=7.5,
-            fontweight="bold", color=INK)
-ax.plot([f_wr * 50, f_wr * 50], [Y2 - 0.02, Y2 - 0.1], color=INK2, linewidth=0.7)
 save(fig, "fig_kv_used")
 
 # ---------------------------------------------------------------- KV over time: small multiples
