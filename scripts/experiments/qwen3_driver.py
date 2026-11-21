@@ -435,6 +435,28 @@ if __name__ == "__main__":
 
         hidden_size = model.config.hidden_size
         intermediate_size = model.config.intermediate_size
+        
+        # DEBUG: Check tied embedding storage
+        embed_weight = model.model.embed_tokens.weight
+        head_weight = model.lm_head.weight
+
+        print("Tied embedding configuration:",
+            model.config.tie_word_embeddings)
+
+        print("Embedding shape:", embed_weight.shape)
+        print("LM head shape:", head_weight.shape)
+
+        print(
+            "Same GPU storage:",
+            embed_weight.untyped_storage().data_ptr()
+            == head_weight.untyped_storage().data_ptr()
+        )
+
+        print(
+            "Embedding storage MiB:",
+            embed_weight.untyped_storage().nbytes() / 2**20
+        )
+
         # pad vocab_size to facilitate task graph creation
         lm_head_weight = torch.cat(
             (
@@ -445,6 +467,18 @@ if __name__ == "__main__":
             ),
             0,
         )
+
+        print(
+            "Padded LM head storage MiB:",
+            lm_head_weight.untyped_storage().nbytes() / 2**20
+        )
+
+        print(
+            "Padded copy shares original storage:",
+            lm_head_weight.untyped_storage().data_ptr()
+            == head_weight.untyped_storage().data_ptr()
+        )
+        
         assert lm_head_weight.stride()[0] == hidden_size
         vocab_size = 153600
         num_q_heads = model.config.num_attention_heads
