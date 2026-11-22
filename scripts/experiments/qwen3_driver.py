@@ -46,6 +46,11 @@
 #     on a login node) to --output-dir and exits before nvcc; --prebuilt-kernel DIR then loads the launcher built
 #     from that command with MPK's load_mpk_kernel instead of compiling. Used by scripts/experiments/session.sh to
 #     run all nvcc builds in parallel instead of one per run on an idle GPU.
+#   - --release-original-weights releases original QKV and gate/up projection (Sophie)
+#     parameters after MPK initialization, once shuffled copies are ready.
+#     Intended for one-time MPK initialization followed by inference.
+#     The original PyTorch model cannot run forward passes afterward.
+#     PyTorch expandable_segments:True can reduce allocator fragmentation.
 import os as _os, sys as _sys
 _sys.path.insert(0, _os.path.join(_os.environ["MIRAGE_HOME"], "demo", "qwen3"))
 from models.modeling_qwen3 import Qwen3ForCausalLM, plan_qwen3_kv_cache
@@ -55,6 +60,7 @@ import torch
 import torch.distributed as dist
 import argparse
 import os, json
+import gc
 
 from models.qwen3_shard_loader import Qwen3ShardLoader
 from mirage.mpk.base_dynamic_shard_loader import ShardType
@@ -103,6 +109,75 @@ def grid_for_rmsnorm_linear_layer(size: int, use_cutlass_kernel: bool = True):
         return 96
     elif size % 64 == 0:
         return 64
+
+def release_original_projection_weights(mpk, model):
+    """Release QKV and gate/up originals after MPK initialization.
+
+    Intended only for a single MPK initialization followed by inference.
+    The original Hugging Face model cannot be used for forward passes
+    or weight-based validation afterward.
+    """
+    candidates = []
+
+    for i, layer in enumerate(model.model.layers):
+        modules = {
+            f"layer_{i}_q_proj": layer.self_attn.q_proj,
+            f"layer_{i}_k_proj": layer.self_attn.k_proj,
+            f"layer_{i}_v_proj": layer.self_attn.v_proj,
+            f"layer_{i}_gate_proj": layer.mlp.gate_proj,
+            f"layer_{i}_up_proj": layer.mlp.up_proj,
+        }
+
+        for name, module in modules.items():
+            if name not in mpk._model_tensors:
+                raise RuntimeError(f"Missing MPK weight: {name}")
+
+            if mpk._model_tensors[name] is not module.weight:
+                raise RuntimeError(f"Unexpected weight reference: {name}")
+
+            candidates.append((name, module))
+
+    target_ids = {id(module.weight) for _, module in candidates}
+    target_names = {name for name, _ in candidates}
+
+    # Ensure no unrelated MPK input shares one of these tensor objects.
+    for name, tensor in mpk._model_tensors.items():
+        if name not in target_names and id(tensor) in target_ids:
+            raise RuntimeError(f"Shared weight must be retained: {name}")
+
+    total_bytes = sum(
+        module.weight.numel() * module.weight.element_size()
+        for _, module in candidates
+    )
+
+    # Remove model references to the original CUDA allocations.
+    for name, module in candidates:
+        old_weight = module.weight
+
+        module.weight = torch.nn.Parameter(
+            torch.empty(0, device="meta", dtype=old_weight.dtype),
+            requires_grad=False,
+        )
+
+        del mpk._model_tensors[name]
+
+    # Remove MPK's references to the original tensors.
+    mpk._torch_tensor_refs[:] = [
+        tensor
+        for tensor in mpk._torch_tensor_refs
+        if id(tensor) not in target_ids
+    ]
+
+    del old_weight
+    gc.collect()
+    torch.cuda.synchronize()
+    torch.cuda.empty_cache()
+
+    print(
+        f"[weight_release] Released {len(candidates)} original "
+        f"projection parameters, representing "
+        f"{total_bytes / 2**20:.2f} MiB of tensor storage"
+    )
     
 # Return the largest factor of m that is less than or equal to n
 # This is used to determine the grid size
@@ -227,6 +302,11 @@ if __name__ == "__main__":
                         help="Limo: write task graph, CUDA code and nvcc command to --output-dir, then exit")
     parser.add_argument("--prebuilt-kernel", default=None,
                         help="Limo: load the launcher built from --emit-only output in this directory")
+    parser.add_argument(
+        "--release-original-weights",
+        action="store_true",
+        help="Release original QKV and gate/up weights after MPK initialization",
+    )
     args = parser.parse_args()
     if args.do_sample and args.temperature <= 0.0:
         parser.error("--do-sample needs --temperature > 0 "
@@ -435,27 +515,6 @@ if __name__ == "__main__":
 
         hidden_size = model.config.hidden_size
         intermediate_size = model.config.intermediate_size
-        
-        # DEBUG: Check tied embedding storage
-        embed_weight = model.model.embed_tokens.weight
-        head_weight = model.lm_head.weight
-
-        print("Tied embedding configuration:",
-            model.config.tie_word_embeddings)
-
-        print("Embedding shape:", embed_weight.shape)
-        print("LM head shape:", head_weight.shape)
-
-        print(
-            "Same GPU storage:",
-            embed_weight.untyped_storage().data_ptr()
-            == head_weight.untyped_storage().data_ptr()
-        )
-
-        print(
-            "Embedding storage MiB:",
-            embed_weight.untyped_storage().nbytes() / 2**20
-        )
 
         # pad vocab_size to facilitate task graph creation
         lm_head_weight = torch.cat(
@@ -1066,7 +1125,18 @@ if __name__ == "__main__":
             mpk.load_mpk_kernel(args.prebuilt_kernel)
         else:
             mpk.compile(output_dir=args.output_dir)
+
         _mem_phase("kernel_initialised")
+
+        if args.release_original_weights:
+            if args.prebuilt_kernel:
+                raise ValueError(
+                    "Weight release experiment requires fresh compilation"
+                )
+
+            release_original_projection_weights(mpk, model)
+            _mem_phase("after_weight_release")
+
         if args.profiling and args.profile_all_steps:
             _profiler_full = mpk.profiler_tensor
             mpk.profiler_tensor = None  # Limo: the kernel keeps the pointer; skip MPK's export after the run
