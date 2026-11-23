@@ -12,6 +12,7 @@ import pytest
 from limo.memory.tgraph import (EVENT_INVALID_ID, GraphError, compact_spans, event_id_parts,
                          load_graph, strided_spans, task_id_parts, write_graph)
 from limo.memory.lifetimes import analyze_lifetimes, verify_pool, write_analysis
+from limo.memory.timeline import qwen3_layer_tasks, reconstruct
 
 
 def io(name, offset=0, dims=(4,), strides=(1,), dtype=941):
@@ -116,6 +117,32 @@ def test_versions_and_in_place_union(make_graph):
     a = analyze_lifetimes(g)
     assert max(a.live_bytes) == 8  # inclusive old/new at task 4 count the base once
     assert a.summary['greedy_pool_bytes'] == 256
+
+
+def test_timed_ranges_count_in_place_versions_once(make_graph):
+    graph = load(make_graph([
+        {'inputs': [io('layer_0_weight')], 'outputs': [io('x')]},
+        {'inputs': [io('x')], 'outputs': [io('x')]},
+        {'inputs': [io('x'), io('layer_1_weight')]},
+    ], {'x': 16}, deps={3: 2, 4: 3}))
+    tasks = []
+    for iteration in (1, 2):
+        for tid, start, stop in [(2, 10, 15), (3, 17, 25), (4, 27, 30)]:
+            offset = (iteration - 1) * 40
+            tasks.append({'role': 'worker', 'task_type_id': 119, 'task_type': 'TASK_RMS_NORM',
+                          'task_index': tid, 'iteration': iteration, 'begin_ns': start + offset,
+                          'end_ns': stop + offset})
+    tasks.append({'role': 'worker', 'task_type_id': 201, 'task_type': 'TASK_SCHD_EVENTS'})
+    passes = [{'begin_ns': t, 'end_ns': t + 2} for t in (0, 40, 80)]
+    samples, steps, layers = reconstruct(graph, tasks, passes, 1, 2, qwen3_layer_tasks(graph))
+    assert [s['phase'] for s in steps] == ['prefill', 'decode']
+    assert [(s['time_ns'], s['live_bytes']) for s in samples] == [(10, 8), (30, 0), (50, 8), (70, 0)]
+    assert steps[0]['mean_live_bytes'] == steps[0]['peak_live_bytes'] == 8
+    assert steps[0]['allocated_bytes'] == 16
+    assert [(w['layer'], w['begin_ns'], w['end_ns']) for w in layers[:2]] == [('0', 10, 25), ('1', 27, 30)]
+    assert [w['mean_live_bytes'] for w in layers] == [8, 8, 8, 8]
+    with pytest.raises(GraphError, match='missing tasks'):
+        reconstruct(graph, tasks[1:], passes, 1, 2)
 
 
 def test_partial_rewrite_and_view_offsets(make_graph):

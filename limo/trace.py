@@ -41,6 +41,7 @@ import numpy as np
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 EVENT_BEGIN, EVENT_END, EVENT_INSTANT = 0, 1, 2
+TIMER_PERIOD_NS = 1 << 32
 
 
 def task_type_names(runtime_header=None):
@@ -60,7 +61,7 @@ def unwrap32(ts):
     """Unwrap a monotone sequence of 32-bit timestamps (ns) into int64."""
     ts = ts.astype(np.int64)
     wraps = np.concatenate([[0], np.cumsum(np.diff(ts) < 0)])
-    return ts + wraps * (1 << 32)
+    return ts + wraps * TIMER_PERIOD_NS
 
 
 def decode_profile(saved, names=None):
@@ -89,12 +90,21 @@ def decode_profile(saved, names=None):
     full = len(idx) and int(idx.max()) >= max_entries - 1 - num_slots
     # Common start: the earliest first timestamp of any slot; each slot's first entry lies within one wrap of it.
     firsts = {s: ts[slot == s][0] for s in np.unique(slot)}
+    if not firsts:
+        raise ValueError("profiler buffer has no events")
     t0 = min(firsts.values())
+    run_ms = saved.get("run_time_ms")
+    half = TIMER_PERIOD_NS // 2
+    if run_ms is not None and 0 < run_ms * 1e6 < half:
+        # All first events are within half a period of this anchor. Compare
+        # their signed distances so the origin works across a timer wrap.
+        anchor = int(t0)
+        t0 = anchor + min((int(t) - anchor + half) % TIMER_PERIOD_NS - half for t in firsts.values())
     tasks, steps = [], []
     for s in sorted(firsts):
         m = slot == s
         t = unwrap32(ts[m])
-        t = t - t[0] + ((int(t[0]) - int(t0)) % (1 << 32))
+        t = t - t[0] + ((int(t[0]) - int(t0)) % TIMER_PERIOD_NS)
         k, ty = kind[m], ttype[m]
         ids = tid[m] if tid is not None else None
         i, n = 0, len(t)

@@ -56,3 +56,18 @@ def test_kv_replay_live_pages_and_moves():
     passes, ivs = kv_replay(ev)
     assert [p["live_pages"] for p in passes] == [2, 1, 0, 0]
     assert sorted((i["page"], i["alloc_pass"], i["free_pass"]) for i in ivs) == [(3, 0, 1), (4, 0, 2)]
+
+
+def test_short_profile_starts_on_both_sides_of_timer_wrap():
+    slots, capacity = 3, 32
+    wrap = (1 << 32) - 80
+    entries = {
+        0: [entry(0, 101, 0, wrap + 40), entry(0, 101, 1, 12)],
+        1: [entry(1, 102, 0, 16), entry(1, 102, 1, 32)],
+        2: [entry(2, 204, 0, wrap), entry(2, 204, 1, wrap + 20)],
+    }
+    tasks, steps, _ = decode_profile({"buffer": build(entries, slots, capacity), "max_entries": capacity,
+                                      "num_workers": 2, "run_time_ms": 0.001},
+                                     {204: "TASK_SCHD_PREPARE_BATCH"})
+    assert steps[0]["begin_ns"] == 0
+    assert [(t["begin_ns"], t["end_ns"]) for t in tasks] == [(40, 92), (96, 112)]

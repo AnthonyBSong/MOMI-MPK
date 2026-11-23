@@ -24,8 +24,12 @@ under `limo.memory`; its figure entrypoint is `memory_graphs.py`. Batch runs wri
 Previously committed exact-range tables directly under `tables/<run>/` remain readable by the comparison
 and summary commands. Point `memory_graphs.py` at whichever directory contains those exact-range tables.
 
-`limo` reads MPK artifacts; it never imports Mirage, Torch, or CUDA. Python 3.8+ is required.
-Matplotlib 3.5+ is needed only for figures. Graphviz's `dot` executable is optional.
+Static graph analysis reads MPK artifacts without importing Mirage, Torch, or CUDA. Python 3.8+ is
+required. Matplotlib is needed only for figures. Graphviz's `dot` executable is optional.
+
+For the live-versus-allocated timeline and paired instrumentation overhead experiment, see the
+[Perlmutter runbook](../docs/trace_memory.md). The timeline uses Torch on the CPU to load the saved
+profiler capture.
 
 ## Run one graph
 
