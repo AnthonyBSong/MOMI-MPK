@@ -1,0 +1,35 @@
+{
+  "phases": {
+    "prefill": {
+      "iteration": 3,
+      "time_ns": 9657056,
+      "live_bytes": 2481504,
+      "bytes_by_tensor": {
+        "argmax_in": 2457600,
+        "rmsnorm_out": 16384,
+        "argmax_part_index": 6016,
+        "argmax_part_value": 1504
+      }
+    },
+    "decode": {
+      "iteration": 62,
+      "time_ns": 143059520,
+      "live_bytes": 2481584,
+      "bytes_by_tensor": {
+        "argmax_in": 2457600,
+        "rmsnorm_out": 16384,
+        "argmax_part_index": 6080,
+        "argmax_part_value": 1520
+      }
+    }
+  },
+  "static_plan": {
+    "status": "ok",
+    "total_intermediate_allocation_bytes": 2892288,
+    "asap_peak_live_bytes": 2473984,
+    "greedy_pool_bytes": 2481664,
+    "pool_verified": true,
+    "alignment_bytes": 256
+  },
+  "source": "timeline_summary.json"
+}

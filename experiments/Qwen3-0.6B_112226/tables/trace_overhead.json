@@ -1,0 +1,261 @@
+{
+  "pairs": 5,
+  "generated_token_ids_match": true,
+  "median_baseline_kernel_ms": 151.48739624023438,
+  "median_task_id_profile_kernel_ms": 156.7202606201172,
+  "median_paired_overhead_pct": 3.452004734355163,
+  "min_paired_overhead_pct": 3.1729635662733457,
+  "max_paired_overhead_pct": 3.4659103500935817,
+  "measurements": [
+    {
+      "baseline_kernel_ms": 151.47491455078125,
+      "task_id_profile_kernel_ms": 156.7248992919922,
+      "overhead_pct": 3.4659103500935817,
+      "baseline_run": {
+        "config": "configs/workloads/week2_memory.json",
+        "run": "w2_r1",
+        "model": "Qwen/Qwen3-0.6B",
+        "system": "mpk_demo",
+        "command": "/pscratch/sd/i/iw87/limo/envs/mpk/bin/python /pscratch/sd/i/iw87/limo/irwin-trace/scripts/experiments/run_measured.py --script /pscratch/sd/i/iw87/limo/irwin-trace/scripts/experiments/qwen3_driver.py --metrics /pscratch/sd/i/iw87/limo/irwin-trace/experiments/Qwen3-0.6B_trace_61820472/tables/w2_r1/metrics.json --label 'Qwen3-0.6B w2_r1' --tensor-guids /pscratch/sd/i/iw87/limo/irwin-trace/experiments/Qwen3-0.6B_trace_61820472/tables/w2_r1/tensor_guids.json -- --model Qwen/Qwen3-0.6B --use-mirage --ignore-eos --max-seq-length 512 --max-num-batched-tokens 8 --memory-log /pscratch/sd/i/iw87/limo/irwin-trace/experiments/Qwen3-0.6B_trace_61820472/tables/w2_r1/memory_phases.json --max-num-batched-requests 1 --response-lengths 64 --save-tokens /pscratch/sd/i/iw87/limo/irwin-trace/experiments/Qwen3-0.6B_trace_61820472/tables/w2_r1/output.json --output-dir /pscratch/sd/i/iw87/limo/irwin-trace/experiments/Qwen3-0.6B_trace_61820472/tgraphs/w2_r1 --prebuilt-kernel /pscratch/sd/i/iw87/limo/irwin-trace/experiments/Qwen3-0.6B_trace_61820472/tgraphs/w2_r1",
+        "env_overrides": {},
+        "exit_code": 0,
+        "wall_time_s": 8.3,
+        "date": "2026-11-22T20:39:15",
+        "host": "nid001000",
+        "slurm_job_id": "61820472",
+        "gpu": "NVIDIA A100-SXM4-40GB",
+        "mirage_commit": "c9b774a096d1d7d5954f76928bca16601c17e850",
+        "limo_commit": "953598f317f410502abb4a906837883e36e2feec",
+        "raw_outputs": {
+          "tgraphs": "experiments/Qwen3-0.6B_trace_61820472/tgraphs/w2_r1",
+          "traces": "experiments/Qwen3-0.6B_trace_61820472/traces/w2_r1"
+        }
+      },
+      "profiled_run": {
+        "config": "configs/workloads/week2_memory.json",
+        "run": "w2_r1_prof_all",
+        "model": "Qwen/Qwen3-0.6B",
+        "system": "mpk_demo",
+        "command": "/pscratch/sd/i/iw87/limo/envs/mpk/bin/python /pscratch/sd/i/iw87/limo/irwin-trace/scripts/experiments/run_measured.py --script /pscratch/sd/i/iw87/limo/irwin-trace/scripts/experiments/qwen3_driver.py --metrics /pscratch/sd/i/iw87/limo/irwin-trace/experiments/Qwen3-0.6B_trace_61820472/tables/w2_r1_prof_all/metrics.json --label 'Qwen3-0.6B w2_r1_prof_all' --tensor-guids /pscratch/sd/i/iw87/limo/irwin-trace/experiments/Qwen3-0.6B_trace_61820472/tables/w2_r1_prof_all/tensor_guids.json -- --model Qwen/Qwen3-0.6B --use-mirage --ignore-eos --max-seq-length 512 --max-num-batched-tokens 8 --memory-log /pscratch/sd/i/iw87/limo/irwin-trace/experiments/Qwen3-0.6B_trace_61820472/tables/w2_r1_prof_all/memory_phases.json --max-num-batched-requests 1 --response-lengths 64 --profiling --profile-all-steps --task-id-log --profiler-entries 4000000 --profiler-out /pscratch/sd/i/iw87/limo/irwin-trace/experiments/Qwen3-0.6B_trace_61820472/traces/w2_r1_prof_all/profiler_full.pt --save-tokens /pscratch/sd/i/iw87/limo/irwin-trace/experiments/Qwen3-0.6B_trace_61820472/tables/w2_r1_prof_all/output.json --output-dir /pscratch/sd/i/iw87/limo/irwin-trace/experiments/Qwen3-0.6B_trace_61820472/tgraphs/w2_r1_prof_all --prebuilt-kernel /pscratch/sd/i/iw87/limo/irwin-trace/experiments/Qwen3-0.6B_trace_61820472/tgraphs/w2_r1_prof_all",
+        "env_overrides": {},
+        "exit_code": 0,
+        "wall_time_s": 8.2,
+        "date": "2026-11-22T20:39:23",
+        "host": "nid001000",
+        "slurm_job_id": "61820472",
+        "gpu": "NVIDIA A100-SXM4-40GB",
+        "mirage_commit": "c9b774a096d1d7d5954f76928bca16601c17e850",
+        "limo_commit": "953598f317f410502abb4a906837883e36e2feec",
+        "raw_outputs": {
+          "tgraphs": "experiments/Qwen3-0.6B_trace_61820472/tgraphs/w2_r1_prof_all",
+          "traces": "experiments/Qwen3-0.6B_trace_61820472/traces/w2_r1_prof_all"
+        }
+      },
+      "pair": 1,
+      "order": [
+        "w2_r1",
+        "w2_r1_prof_all"
+      ]
+    },
+    {
+      "baseline_kernel_ms": 151.48739624023438,
+      "task_id_profile_kernel_ms": 156.71029663085938,
+      "overhead_pct": 3.4477458324930987,
+      "baseline_run": {
+        "config": "configs/workloads/week2_memory.json",
+        "run": "w2_r1",
+        "model": "Qwen/Qwen3-0.6B",
+        "system": "mpk_demo",
+        "command": "/pscratch/sd/i/iw87/limo/envs/mpk/bin/python /pscratch/sd/i/iw87/limo/irwin-trace/scripts/experiments/run_measured.py --script /pscratch/sd/i/iw87/limo/irwin-trace/scripts/experiments/qwen3_driver.py --metrics /pscratch/sd/i/iw87/limo/irwin-trace/experiments/Qwen3-0.6B_trace_61820472/tables/w2_r1/metrics.json --label 'Qwen3-0.6B w2_r1' --tensor-guids /pscratch/sd/i/iw87/limo/irwin-trace/experiments/Qwen3-0.6B_trace_61820472/tables/w2_r1/tensor_guids.json -- --model Qwen/Qwen3-0.6B --use-mirage --ignore-eos --max-seq-length 512 --max-num-batched-tokens 8 --memory-log /pscratch/sd/i/iw87/limo/irwin-trace/experiments/Qwen3-0.6B_trace_61820472/tables/w2_r1/memory_phases.json --max-num-batched-requests 1 --response-lengths 64 --save-tokens /pscratch/sd/i/iw87/limo/irwin-trace/experiments/Qwen3-0.6B_trace_61820472/tables/w2_r1/output.json --output-dir /pscratch/sd/i/iw87/limo/irwin-trace/experiments/Qwen3-0.6B_trace_61820472/tgraphs/w2_r1 --prebuilt-kernel /pscratch/sd/i/iw87/limo/irwin-trace/experiments/Qwen3-0.6B_trace_61820472/tgraphs/w2_r1",
+        "env_overrides": {},
+        "exit_code": 0,
+        "wall_time_s": 7.5,
+        "date": "2026-11-22T20:39:39",
+        "host": "nid001000",
+        "slurm_job_id": "61820472",
+        "gpu": "NVIDIA A100-SXM4-40GB",
+        "mirage_commit": "c9b774a096d1d7d5954f76928bca16601c17e850",
+        "limo_commit": "953598f317f410502abb4a906837883e36e2feec",
+        "raw_outputs": {
+          "tgraphs": "experiments/Qwen3-0.6B_trace_61820472/tgraphs/w2_r1",
+          "traces": "experiments/Qwen3-0.6B_trace_61820472/traces/w2_r1"
+        }
+      },
+      "profiled_run": {
+        "config": "configs/workloads/week2_memory.json",
+        "run": "w2_r1_prof_all",
+        "model": "Qwen/Qwen3-0.6B",
+        "system": "mpk_demo",
+        "command": "/pscratch/sd/i/iw87/limo/envs/mpk/bin/python /pscratch/sd/i/iw87/limo/irwin-trace/scripts/experiments/run_measured.py --script /pscratch/sd/i/iw87/limo/irwin-trace/scripts/experiments/qwen3_driver.py --metrics /pscratch/sd/i/iw87/limo/irwin-trace/experiments/Qwen3-0.6B_trace_61820472/tables/w2_r1_prof_all/metrics.json --label 'Qwen3-0.6B w2_r1_prof_all' --tensor-guids /pscratch/sd/i/iw87/limo/irwin-trace/experiments/Qwen3-0.6B_trace_61820472/tables/w2_r1_prof_all/tensor_guids.json -- --model Qwen/Qwen3-0.6B --use-mirage --ignore-eos --max-seq-length 512 --max-num-batched-tokens 8 --memory-log /pscratch/sd/i/iw87/limo/irwin-trace/experiments/Qwen3-0.6B_trace_61820472/tables/w2_r1_prof_all/memory_phases.json --max-num-batched-requests 1 --response-lengths 64 --profiling --profile-all-steps --task-id-log --profiler-entries 4000000 --profiler-out /pscratch/sd/i/iw87/limo/irwin-trace/experiments/Qwen3-0.6B_trace_61820472/traces/w2_r1_prof_all/profiler_full.pt --save-tokens /pscratch/sd/i/iw87/limo/irwin-trace/experiments/Qwen3-0.6B_trace_61820472/tables/w2_r1_prof_all/output.json --output-dir /pscratch/sd/i/iw87/limo/irwin-trace/experiments/Qwen3-0.6B_trace_61820472/tgraphs/w2_r1_prof_all --prebuilt-kernel /pscratch/sd/i/iw87/limo/irwin-trace/experiments/Qwen3-0.6B_trace_61820472/tgraphs/w2_r1_prof_all",
+        "env_overrides": {},
+        "exit_code": 0,
+        "wall_time_s": 7.9,
+        "date": "2026-11-22T20:39:32",
+        "host": "nid001000",
+        "slurm_job_id": "61820472",
+        "gpu": "NVIDIA A100-SXM4-40GB",
+        "mirage_commit": "c9b774a096d1d7d5954f76928bca16601c17e850",
+        "limo_commit": "953598f317f410502abb4a906837883e36e2feec",
+        "raw_outputs": {
+          "tgraphs": "experiments/Qwen3-0.6B_trace_61820472/tgraphs/w2_r1_prof_all",
+          "traces": "experiments/Qwen3-0.6B_trace_61820472/traces/w2_r1_prof_all"
+        }
+      },
+      "pair": 2,
+      "order": [
+        "w2_r1_prof_all",
+        "w2_r1"
+      ]
+    },
+    {
+      "baseline_kernel_ms": 151.51930236816406,
+      "task_id_profile_kernel_ms": 156.749755859375,
+      "overhead_pct": 3.452004734355163,
+      "baseline_run": {
+        "config": "configs/workloads/week2_memory.json",
+        "run": "w2_r1",
+        "model": "Qwen/Qwen3-0.6B",
+        "system": "mpk_demo",
+        "command": "/pscratch/sd/i/iw87/limo/envs/mpk/bin/python /pscratch/sd/i/iw87/limo/irwin-trace/scripts/experiments/run_measured.py --script /pscratch/sd/i/iw87/limo/irwin-trace/scripts/experiments/qwen3_driver.py --metrics /pscratch/sd/i/iw87/limo/irwin-trace/experiments/Qwen3-0.6B_trace_61820472/tables/w2_r1/metrics.json --label 'Qwen3-0.6B w2_r1' --tensor-guids /pscratch/sd/i/iw87/limo/irwin-trace/experiments/Qwen3-0.6B_trace_61820472/tables/w2_r1/tensor_guids.json -- --model Qwen/Qwen3-0.6B --use-mirage --ignore-eos --max-seq-length 512 --max-num-batched-tokens 8 --memory-log /pscratch/sd/i/iw87/limo/irwin-trace/experiments/Qwen3-0.6B_trace_61820472/tables/w2_r1/memory_phases.json --max-num-batched-requests 1 --response-lengths 64 --save-tokens /pscratch/sd/i/iw87/limo/irwin-trace/experiments/Qwen3-0.6B_trace_61820472/tables/w2_r1/output.json --output-dir /pscratch/sd/i/iw87/limo/irwin-trace/experiments/Qwen3-0.6B_trace_61820472/tgraphs/w2_r1 --prebuilt-kernel /pscratch/sd/i/iw87/limo/irwin-trace/experiments/Qwen3-0.6B_trace_61820472/tgraphs/w2_r1",
+        "env_overrides": {},
+        "exit_code": 0,
+        "wall_time_s": 7.5,
+        "date": "2026-11-22T20:39:47",
+        "host": "nid001000",
+        "slurm_job_id": "61820472",
+        "gpu": "NVIDIA A100-SXM4-40GB",
+        "mirage_commit": "c9b774a096d1d7d5954f76928bca16601c17e850",
+        "limo_commit": "953598f317f410502abb4a906837883e36e2feec",
+        "raw_outputs": {
+          "tgraphs": "experiments/Qwen3-0.6B_trace_61820472/tgraphs/w2_r1",
+          "traces": "experiments/Qwen3-0.6B_trace_61820472/traces/w2_r1"
+        }
+      },
+      "profiled_run": {
+        "config": "configs/workloads/week2_memory.json",
+        "run": "w2_r1_prof_all",
+        "model": "Qwen/Qwen3-0.6B",
+        "system": "mpk_demo",
+        "command": "/pscratch/sd/i/iw87/limo/envs/mpk/bin/python /pscratch/sd/i/iw87/limo/irwin-trace/scripts/experiments/run_measured.py --script /pscratch/sd/i/iw87/limo/irwin-trace/scripts/experiments/qwen3_driver.py --metrics /pscratch/sd/i/iw87/limo/irwin-trace/experiments/Qwen3-0.6B_trace_61820472/tables/w2_r1_prof_all/metrics.json --label 'Qwen3-0.6B w2_r1_prof_all' --tensor-guids /pscratch/sd/i/iw87/limo/irwin-trace/experiments/Qwen3-0.6B_trace_61820472/tables/w2_r1_prof_all/tensor_guids.json -- --model Qwen/Qwen3-0.6B --use-mirage --ignore-eos --max-seq-length 512 --max-num-batched-tokens 8 --memory-log /pscratch/sd/i/iw87/limo/irwin-trace/experiments/Qwen3-0.6B_trace_61820472/tables/w2_r1_prof_all/memory_phases.json --max-num-batched-requests 1 --response-lengths 64 --profiling --profile-all-steps --task-id-log --profiler-entries 4000000 --profiler-out /pscratch/sd/i/iw87/limo/irwin-trace/experiments/Qwen3-0.6B_trace_61820472/traces/w2_r1_prof_all/profiler_full.pt --save-tokens /pscratch/sd/i/iw87/limo/irwin-trace/experiments/Qwen3-0.6B_trace_61820472/tables/w2_r1_prof_all/output.json --output-dir /pscratch/sd/i/iw87/limo/irwin-trace/experiments/Qwen3-0.6B_trace_61820472/tgraphs/w2_r1_prof_all --prebuilt-kernel /pscratch/sd/i/iw87/limo/irwin-trace/experiments/Qwen3-0.6B_trace_61820472/tgraphs/w2_r1_prof_all",
+        "env_overrides": {},
+        "exit_code": 0,
+        "wall_time_s": 7.6,
+        "date": "2026-11-22T20:39:55",
+        "host": "nid001000",
+        "slurm_job_id": "61820472",
+        "gpu": "NVIDIA A100-SXM4-40GB",
+        "mirage_commit": "c9b774a096d1d7d5954f76928bca16601c17e850",
+        "limo_commit": "953598f317f410502abb4a906837883e36e2feec",
+        "raw_outputs": {
+          "tgraphs": "experiments/Qwen3-0.6B_trace_61820472/tgraphs/w2_r1_prof_all",
+          "traces": "experiments/Qwen3-0.6B_trace_61820472/traces/w2_r1_prof_all"
+        }
+      },
+      "pair": 3,
+      "order": [
+        "w2_r1",
+        "w2_r1_prof_all"
+      ]
+    },
+    {
+      "baseline_kernel_ms": 151.9005126953125,
+      "task_id_profile_kernel_ms": 156.7202606201172,
+      "overhead_pct": 3.1729635662733457,
+      "baseline_run": {
+        "config": "configs/workloads/week2_memory.json",
+        "run": "w2_r1",
+        "model": "Qwen/Qwen3-0.6B",
+        "system": "mpk_demo",
+        "command": "/pscratch/sd/i/iw87/limo/envs/mpk/bin/python /pscratch/sd/i/iw87/limo/irwin-trace/scripts/experiments/run_measured.py --script /pscratch/sd/i/iw87/limo/irwin-trace/scripts/experiments/qwen3_driver.py --metrics /pscratch/sd/i/iw87/limo/irwin-trace/experiments/Qwen3-0.6B_trace_61820472/tables/w2_r1/metrics.json --label 'Qwen3-0.6B w2_r1' --tensor-guids /pscratch/sd/i/iw87/limo/irwin-trace/experiments/Qwen3-0.6B_trace_61820472/tables/w2_r1/tensor_guids.json -- --model Qwen/Qwen3-0.6B --use-mirage --ignore-eos --max-seq-length 512 --max-num-batched-tokens 8 --memory-log /pscratch/sd/i/iw87/limo/irwin-trace/experiments/Qwen3-0.6B_trace_61820472/tables/w2_r1/memory_phases.json --max-num-batched-requests 1 --response-lengths 64 --save-tokens /pscratch/sd/i/iw87/limo/irwin-trace/experiments/Qwen3-0.6B_trace_61820472/tables/w2_r1/output.json --output-dir /pscratch/sd/i/iw87/limo/irwin-trace/experiments/Qwen3-0.6B_trace_61820472/tgraphs/w2_r1 --prebuilt-kernel /pscratch/sd/i/iw87/limo/irwin-trace/experiments/Qwen3-0.6B_trace_61820472/tgraphs/w2_r1",
+        "env_overrides": {},
+        "exit_code": 0,
+        "wall_time_s": 7.4,
+        "date": "2026-11-22T20:40:10",
+        "host": "nid001000",
+        "slurm_job_id": "61820472",
+        "gpu": "NVIDIA A100-SXM4-40GB",
+        "mirage_commit": "c9b774a096d1d7d5954f76928bca16601c17e850",
+        "limo_commit": "953598f317f410502abb4a906837883e36e2feec",
+        "raw_outputs": {
+          "tgraphs": "experiments/Qwen3-0.6B_trace_61820472/tgraphs/w2_r1",
+          "traces": "experiments/Qwen3-0.6B_trace_61820472/traces/w2_r1"
+        }
+      },
+      "profiled_run": {
+        "config": "configs/workloads/week2_memory.json",
+        "run": "w2_r1_prof_all",
+        "model": "Qwen/Qwen3-0.6B",
+        "system": "mpk_demo",
+        "command": "/pscratch/sd/i/iw87/limo/envs/mpk/bin/python /pscratch/sd/i/iw87/limo/irwin-trace/scripts/experiments/run_measured.py --script /pscratch/sd/i/iw87/limo/irwin-trace/scripts/experiments/qwen3_driver.py --metrics /pscratch/sd/i/iw87/limo/irwin-trace/experiments/Qwen3-0.6B_trace_61820472/tables/w2_r1_prof_all/metrics.json --label 'Qwen3-0.6B w2_r1_prof_all' --tensor-guids /pscratch/sd/i/iw87/limo/irwin-trace/experiments/Qwen3-0.6B_trace_61820472/tables/w2_r1_prof_all/tensor_guids.json -- --model Qwen/Qwen3-0.6B --use-mirage --ignore-eos --max-seq-length 512 --max-num-batched-tokens 8 --memory-log /pscratch/sd/i/iw87/limo/irwin-trace/experiments/Qwen3-0.6B_trace_61820472/tables/w2_r1_prof_all/memory_phases.json --max-num-batched-requests 1 --response-lengths 64 --profiling --profile-all-steps --task-id-log --profiler-entries 4000000 --profiler-out /pscratch/sd/i/iw87/limo/irwin-trace/experiments/Qwen3-0.6B_trace_61820472/traces/w2_r1_prof_all/profiler_full.pt --save-tokens /pscratch/sd/i/iw87/limo/irwin-trace/experiments/Qwen3-0.6B_trace_61820472/tables/w2_r1_prof_all/output.json --output-dir /pscratch/sd/i/iw87/limo/irwin-trace/experiments/Qwen3-0.6B_trace_61820472/tgraphs/w2_r1_prof_all --prebuilt-kernel /pscratch/sd/i/iw87/limo/irwin-trace/experiments/Qwen3-0.6B_trace_61820472/tgraphs/w2_r1_prof_all",
+        "env_overrides": {},
+        "exit_code": 0,
+        "wall_time_s": 7.5,
+        "date": "2026-11-22T20:40:02",
+        "host": "nid001000",
+        "slurm_job_id": "61820472",
+        "gpu": "NVIDIA A100-SXM4-40GB",
+        "mirage_commit": "c9b774a096d1d7d5954f76928bca16601c17e850",
+        "limo_commit": "953598f317f410502abb4a906837883e36e2feec",
+        "raw_outputs": {
+          "tgraphs": "experiments/Qwen3-0.6B_trace_61820472/tgraphs/w2_r1_prof_all",
+          "traces": "experiments/Qwen3-0.6B_trace_61820472/traces/w2_r1_prof_all"
+        }
+      },
+      "pair": 4,
+      "order": [
+        "w2_r1_prof_all",
+        "w2_r1"
+      ]
+    },
+    {
+      "baseline_kernel_ms": 151.4517364501953,
+      "task_id_profile_kernel_ms": 156.7001953125,
+      "overhead_pct": 3.4654332695819745,
+      "baseline_run": {
+        "config": "configs/workloads/week2_memory.json",
+        "run": "w2_r1",
+        "model": "Qwen/Qwen3-0.6B",
+        "system": "mpk_demo",
+        "command": "/pscratch/sd/i/iw87/limo/envs/mpk/bin/python /pscratch/sd/i/iw87/limo/irwin-trace/scripts/experiments/run_measured.py --script /pscratch/sd/i/iw87/limo/irwin-trace/scripts/experiments/qwen3_driver.py --metrics /pscratch/sd/i/iw87/limo/irwin-trace/experiments/Qwen3-0.6B_trace_61820472/tables/w2_r1/metrics.json --label 'Qwen3-0.6B w2_r1' --tensor-guids /pscratch/sd/i/iw87/limo/irwin-trace/experiments/Qwen3-0.6B_trace_61820472/tables/w2_r1/tensor_guids.json -- --model Qwen/Qwen3-0.6B --use-mirage --ignore-eos --max-seq-length 512 --max-num-batched-tokens 8 --memory-log /pscratch/sd/i/iw87/limo/irwin-trace/experiments/Qwen3-0.6B_trace_61820472/tables/w2_r1/memory_phases.json --max-num-batched-requests 1 --response-lengths 64 --save-tokens /pscratch/sd/i/iw87/limo/irwin-trace/experiments/Qwen3-0.6B_trace_61820472/tables/w2_r1/output.json --output-dir /pscratch/sd/i/iw87/limo/irwin-trace/experiments/Qwen3-0.6B_trace_61820472/tgraphs/w2_r1 --prebuilt-kernel /pscratch/sd/i/iw87/limo/irwin-trace/experiments/Qwen3-0.6B_trace_61820472/tgraphs/w2_r1",
+        "env_overrides": {},
+        "exit_code": 0,
+        "wall_time_s": 7.4,
+        "date": "2026-11-22T20:40:18",
+        "host": "nid001000",
+        "slurm_job_id": "61820472",
+        "gpu": "NVIDIA A100-SXM4-40GB",
+        "mirage_commit": "c9b774a096d1d7d5954f76928bca16601c17e850",
+        "limo_commit": "953598f317f410502abb4a906837883e36e2feec",
+        "raw_outputs": {
+          "tgraphs": "experiments/Qwen3-0.6B_trace_61820472/tgraphs/w2_r1",
+          "traces": "experiments/Qwen3-0.6B_trace_61820472/traces/w2_r1"
+        }
+      },
+      "profiled_run": {
+        "config": "configs/workloads/week2_memory.json",
+        "run": "w2_r1_prof_all",
+        "model": "Qwen/Qwen3-0.6B",
+        "system": "mpk_demo",
+        "command": "/pscratch/sd/i/iw87/limo/envs/mpk/bin/python /pscratch/sd/i/iw87/limo/irwin-trace/scripts/experiments/run_measured.py --script /pscratch/sd/i/iw87/limo/irwin-trace/scripts/experiments/qwen3_driver.py --metrics /pscratch/sd/i/iw87/limo/irwin-trace/experiments/Qwen3-0.6B_trace_61820472/tables/w2_r1_prof_all/metrics.json --label 'Qwen3-0.6B w2_r1_prof_all' --tensor-guids /pscratch/sd/i/iw87/limo/irwin-trace/experiments/Qwen3-0.6B_trace_61820472/tables/w2_r1_prof_all/tensor_guids.json -- --model Qwen/Qwen3-0.6B --use-mirage --ignore-eos --max-seq-length 512 --max-num-batched-tokens 8 --memory-log /pscratch/sd/i/iw87/limo/irwin-trace/experiments/Qwen3-0.6B_trace_61820472/tables/w2_r1_prof_all/memory_phases.json --max-num-batched-requests 1 --response-lengths 64 --profiling --profile-all-steps --task-id-log --profiler-entries 4000000 --profiler-out /pscratch/sd/i/iw87/limo/irwin-trace/experiments/Qwen3-0.6B_trace_61820472/traces/w2_r1_prof_all/profiler_full.pt --save-tokens /pscratch/sd/i/iw87/limo/irwin-trace/experiments/Qwen3-0.6B_trace_61820472/tables/w2_r1_prof_all/output.json --output-dir /pscratch/sd/i/iw87/limo/irwin-trace/experiments/Qwen3-0.6B_trace_61820472/tgraphs/w2_r1_prof_all --prebuilt-kernel /pscratch/sd/i/iw87/limo/irwin-trace/experiments/Qwen3-0.6B_trace_61820472/tgraphs/w2_r1_prof_all",
+        "env_overrides": {},
+        "exit_code": 0,
+        "wall_time_s": 7.6,
+        "date": "2026-11-22T20:40:25",
+        "host": "nid001000",
+        "slurm_job_id": "61820472",
+        "gpu": "NVIDIA A100-SXM4-40GB",
+        "mirage_commit": "c9b774a096d1d7d5954f76928bca16601c17e850",
+        "limo_commit": "953598f317f410502abb4a906837883e36e2feec",
+        "raw_outputs": {
+          "tgraphs": "experiments/Qwen3-0.6B_trace_61820472/tgraphs/w2_r1_prof_all",
+          "traces": "experiments/Qwen3-0.6B_trace_61820472/traces/w2_r1_prof_all"
+        }
+      },
+      "pair": 5,
+      "order": [
+        "w2_r1",
+        "w2_r1_prof_all"
+      ]
+    }
+  ]
+}

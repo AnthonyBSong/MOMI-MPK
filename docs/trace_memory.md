@@ -5,6 +5,9 @@ bytes, and instrumentation overhead. This analysis uses Anthony's all-step profi
 sidecar in the pinned Mirage fork. Sophie's page sizing and projection-weight release experiments
 provide separate measurements of whole-device memory after inference.
 
+The [November 22 experiment report](report/week3/irwin_trace_memory.md) records the measured
+timeline and five-pair overhead results.
+
 The checked-in Week 2 Qwen3-0.6B pair uses one A100-40GB, T=8, a 39-token prompt and 64
 generated tokens. The CUDA-event interval around the MPK call was **152.36 ms** plain and
 **157.13 ms** with all-step profiling and task IDs, a **3.13%** increase in this one pair. All 64
@@ -19,19 +22,11 @@ python scripts/experiments/repeat_trace_overhead.py --existing experiments/Qwen3
 
 ## Perlmutter
 
-Transfer the local branch as a Git bundle. Run this from the Limo checkout on your Mac:
-
-```bash
-git bundle create /tmp/limo-irwin.bundle irwin/trace-memory-timeline
-scp /tmp/limo-irwin.bundle perlmutter:~/limo-irwin.bundle
-ssh perlmutter
-```
-
-On the Perlmutter login node, in Bash:
+Clone the experiment branch on a Perlmutter login node:
 
 ```bash
 mkdir -p "$SCRATCH/limo"
-git clone -b irwin/trace-memory-timeline ~/limo-irwin.bundle "$SCRATCH/limo/irwin-trace"
+git clone -b irwin/trace-memory-timeline git@github.com:AnthonyBSong/Limo.git "$SCRATCH/limo/irwin-trace"
 cd "$SCRATCH/limo/irwin-trace"
 source scripts/setup/env.sh
 team_repo="$LIMO_SHARED/Limo"
