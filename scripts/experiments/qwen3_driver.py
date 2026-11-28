@@ -202,6 +202,17 @@ if __name__ == "__main__":
     parser.add_argument("--kv-budget", type=str, default=None,
                         help="Memory budget for KV cache as a size('24GiB'). Exclusive with --max-num-pages")
     parser.add_argument("--max-num-pages", default=16, type=int, help="Max num pages. Exclusive with --kv-budget")
+    parser.add_argument(
+        "--auto-size-kv-pool",
+        action="store_true",
+        help="Automatically size the KV pool from request lengths and concurrency",
+    )
+    parser.add_argument(
+        "--kv-headroom-pages",
+        type=int,
+        default=0,
+        help="Additional KV pages to allocate in auto-size mode",
+    )
     parser.add_argument("--output-dir", help="Output files directory")
     parser.add_argument("--trace-name", default="", help="Perfetto trace output name")
     parser.add_argument(
@@ -392,14 +403,89 @@ if __name__ == "__main__":
     kv_plan = plan_qwen3_kv_cache(
         AutoConfig.from_pretrained(args.model_path or model_name),
         world_size, args.page_size)
+    
+    # Workload-aware KV-pool sizing (pre-inference).
+    auto_kv_pages = None
+
+    if args.auto_size_kv_pool:
+        if not args.requests:
+            raise SystemExit(
+                "--auto-size-kv-pool currently requires --requests"
+            )
+
+        if args.kv_budget is not None:
+            raise SystemExit(
+                "--auto-size-kv-pool cannot be combined with --kv-budget"
+            )
+
+        if args.kv_headroom_pages < 0:
+            raise SystemExit(
+                "--kv-headroom-pages must be nonnegative"
+            )
+
+        # Maximum KV length needed by each selected request.
+        request_lengths = [
+            p + r for p, r in zip(_req_prompt, _req_resp)
+        ]
+
+        # Qwen3's attention KV page capacity is args.page_size tokens.
+        pages_per_request = [
+            (length + args.page_size - 1) // args.page_size
+            for length in request_lengths
+        ]
+
+        # Conservative upper bound: assume the largest C requests
+        # could be active simultaneously.
+        concurrency = min(
+            args.max_num_batched_requests,
+            len(pages_per_request),
+        )
+
+        demand_pages = sum(
+            sorted(pages_per_request, reverse=True)[:concurrency]
+        )
+
+        # Preserve MPK's existing minimum-capacity requirement.
+        mpk_floor = kv_plan.pages_needed(
+            args.max_num_batched_requests,
+            args.max_seq_length,
+            args.max_num_batched_tokens,
+        )
+
+        auto_kv_pages = max(
+            mpk_floor,
+            demand_pages + args.kv_headroom_pages,
+        )
+
+        print(
+            f"Auto KV sizing: "
+            f"requests={len(request_lengths)}, "
+            f"concurrency_limit={args.max_num_batched_requests}, "
+            f"page_size={args.page_size}, "
+            f"demand={demand_pages} pages, "
+            f"MPK_floor={mpk_floor} pages, "
+            f"headroom={args.kv_headroom_pages} pages, "
+            f"selected={auto_kv_pages} pages"
+        )
     try:
+        selected_pages = (
+            auto_kv_pages
+            if args.auto_size_kv_pool
+            else args.max_num_pages
+        )
+
         max_num_pages = resolve_pool_size(
-            kv_plan, kv_budget=args.kv_budget,
-            max_num_pages=None if args.kv_budget else args.max_num_pages,
+            kv_plan,
+            kv_budget=args.kv_budget,
+            max_num_pages=(
+                None if args.kv_budget else selected_pages
+            ),
             max_seq_length=args.max_seq_length,
             max_num_batched_requests=args.max_num_batched_requests,
             max_num_batched_tokens=args.max_num_batched_tokens,
-            device=rank, verbose=args.use_mirage)
+            device=rank,
+            verbose=args.use_mirage,
+        )
     except ValueError as e:
         raise SystemExit(str(e))
 
@@ -530,12 +616,6 @@ if __name__ == "__main__":
         print(
             "Padded LM head storage MiB:",
             lm_head_weight.untyped_storage().nbytes() / 2**20
-        )
-
-        print(
-            "Padded copy shares original storage:",
-            lm_head_weight.untyped_storage().data_ptr()
-            == head_weight.untyped_storage().data_ptr()
         )
         
         assert lm_head_weight.stride()[0] == hidden_size
