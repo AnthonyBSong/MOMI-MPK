@@ -1,0 +1,254 @@
+\documentclass[11pt,letterpaper]{article}
+\usepackage[margin=0.88in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern,microtype}
+\usepackage{amsmath,amssymb,booktabs,tabularx,array}
+\usepackage{graphicx,float}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+\usepackage{xcolor}
+\usepackage[hidelinks]{hyperref}
+\usepackage{enumitem}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\definecolor{ink}{HTML}{1E3446}
+\definecolor{blue}{HTML}{276F85}
+\definecolor{slate}{HTML}{77899B}
+\definecolor{orange}{HTML}{C17D43}
+\titleformat{\section}{\large\bfseries\color{ink}}{\thesection}{0.7em}{}
+\titleformat{\subsection}{\normalsize\bfseries\color{ink}}{\thesubsection}{0.7em}{}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{6pt}
+\setlength{\emergencystretch}{2em}
+\setlist[itemize]{topsep=3pt,itemsep=1pt,leftmargin=*}
+\setlist[enumerate]{topsep=3pt,itemsep=1pt,leftmargin=*}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\color{slate} MPK Memory Optimization}
+\fancyhead[R]{\small\color{slate} Week 4 | Nov 24--30, 2026}
+\fancyfoot[C]{\thepage}
+\renewcommand{\headrulewidth}{0.3pt}
+\newcommand{\GiB}{\,\mathrm{GiB}}
+\newcommand{\MiB}{\,\mathrm{MiB}}
+\newcommand{\ms}{\,\mathrm{ms/token}}
+\newcommand{\tblcaption}[1]{\par\smallskip\noindent{\small\itshape #1}\par}
+\begin{document}
+\begin{center}
+{\LARGE\bfseries\color{ink} Week 4 Progress Report}\\[5pt]
+{\Large Workload-Aware KV-Cache Optimization}\\[12pt]
+\textbf{Project:} Memory Utilization Analysis and Optimization of Mirage Persistent Kernel (MPK)\\
+\textbf{Reporting period:} November 24--30, 2026\\
+\textbf{Hardware:} NVIDIA A100-SXM4 40 GB (NERSC Perlmutter)\quad
+\textbf{Model:} Qwen3-0.6B
+\end{center}
+\vspace{3pt}\hrule\vspace{10pt}
+
+\section{Overview}
+During Week 4, we extended our Week 3 KV-cache optimizations from short, single-request inference to multi-request workloads derived from BurstGPT traces. The goals were to characterize memory consumption under different request counts and concurrency limits, implement automatic pool sizing, and evaluate typical and peak request-length distributions.
+
+We added \texttt{--auto-size-kv-pool} and \texttt{--kv-headroom-pages} to \nolinkurl{scripts/experiments/qwen3_driver.py}. The new mode estimates a conservative page requirement from the selected requests and reconciles it with MPK's existing minimum-capacity check before allocating the cache. This is \emph{pre-inference} automatic sizing, not dynamic resizing during serving.
+
+Our strongest controlled memory comparison reduced post-inference GPU usage from \textbf{4.5450 GiB to 2.9044 GiB (36.1\%)} by replacing an oversized pool of four 4096-token pages with two 512-token pages for the same four-request workload. For 25-request experiments, GPU memory scaled with configured concurrency, while total request count alone did not increase the reserved pool. Automatic sizing reproduced manually chosen capacities for both typical and peak workload samples. We also observed nonidentical saved output tokens across repeated runs, an unresolved reproducibility issue.
+
+\section{Workloads and Measurement Setup}
+\subsection{BurstGPT request traces}
+The preprocessed files \nolinkurl{data/burstgpt/qwen/window_typical_10min.csv} and \nolinkurl{window_peak_10min.csv} contain respectively \textbf{45} and \textbf{7,188} requests. The driver reads \texttt{qwen\_prompt\_tokens} and \texttt{qwen\_response\_tokens}, discards nonpositive lengths and requests exceeding \texttt{--max-seq-length}, then retains the first eligible requests up to \texttt{--requests-limit}.
+
+\begin{table}[H]\centering\small
+\caption{Number of requests eligible under each maximum combined prompt-and-response length.}
+\begin{tabular}{r rr}\toprule
+Maximum sequence length & Typical (45 total) & Peak (7,188 total)\\\midrule
+128 & 3 & 8\\
+256 & 7 & 4,335\\
+512 & 25 & 6,706\\
+1,024 & 34 & 7,176\\
+2,048 & 44 & 7,185\\
+4,096 & 45 & 7,188\\\bottomrule
+\end{tabular}\end{table}
+
+Across the full traces, mean combined request length was 692.9 tokens for the typical window and 286.8 tokens for the peak window. Thus, the peak window contains roughly 160 times more requests, but shorter requests on average. At a 512-token maximum, 25 of 45 typical requests and 6,706 of 7,188 peak requests are eligible.
+
+\textbf{Trace fidelity.} BurstGPT provides arrival timestamps, but this driver does not replay those timestamps. It uses trace-derived lengths with synthetic prompt token IDs and processes requests with an offline scheduler. Results therefore describe the selected length distributions under specified concurrency limits, \emph{not} actual 10-minute arrival-rate or queueing behavior.
+
+\subsection{Common experimental configuration}
+We used one A100 GPU, Qwen3-0.6B, Mirage/MPK inference, greedy decoding (sampling disabled, temperature 0), \texttt{--ignore-eos}, and a maximum of eight batched tokens. Except where varied, maximum sequence length was 512 tokens and selected workload size was 25 requests. The earlier original-weight-release optimization and expandable-segment allocator were not enabled, isolating KV configuration effects.
+
+Memory was logged at \texttt{start}, \texttt{model\_loaded}, \texttt{graph\_built}, \texttt{kernel\_initialised}, and \texttt{after\_run}. The headline memory metric is device memory in use, measured as CUDA total minus free memory; it includes allocations outside PyTorch. The driver-provided \texttt{latency\_ms\_per\_token} is reported as measured; it should not be assumed to equal a distribution of per-request latencies or serving throughput.
+
+\section{Implementation: Automatic KV-Pool Sizing}
+\subsection{Motivation and algorithm}
+MPK formerly required the experimenter to choose a page count manually (or supply a byte budget). The new mode uses the selected requests' prompt and response lengths to estimate how many pages could be needed concurrently. For each request $i$ and page capacity $P$ tokens,
+\begin{equation}
+L_i=L_{\mathrm{prompt},i}+L_{\mathrm{response},i},\qquad
+p_i=\left\lceil\frac{L_i}{P}\right\rceil .
+\end{equation}
+For $N$ selected requests and configured concurrent-request bound $C$, let $p_{(i)}$ denote the page requirements sorted in descending order. The conservative demand ceiling is
+\begin{equation}
+N_{\mathrm{demand}}=\sum_{i=1}^{\min(C,N)}p_{(i)}.
+\end{equation}
+This upper-bounds the aggregate requirements of any $C$ selected requests; it is not a measured peak of simultaneously resident pages during a timestamped replay. With optional page headroom $H$, we select
+\begin{equation}
+\boxed{N_{\mathrm{auto}}=\max\left(N_{\mathrm{MPK\ floor}},N_{\mathrm{demand}}+H\right).}
+\end{equation}
+The MPK floor is obtained from the existing planner's \texttt{pages\_needed()} method using the concurrency limit, maximum sequence length, and batched-token limit. The chosen count is passed to \texttt{resolve\_pool\_size()}, which validates the floor and checks whether the KV allocation alone exceeds currently free GPU memory. It does not reserve headroom for future weights or intermediate allocations.
+
+\subsection{Driver integration}
+The driver now (1) loads and filters requests, (2) creates a Qwen3 KV plan, (3) estimates per-request page needs, (4) sums the largest $C$ needs, (5) applies headroom and the MPK floor, (6) validates the selected page count, and (7) constructs the model and persistent kernel. The optional flags are:
+\begin{itemize}
+\item \texttt{--auto-size-kv-pool}: enable workload-aware pre-inference pool selection.
+\item \texttt{--kv-headroom-pages}: add safety pages; default is zero.
+\end{itemize}
+Manual \texttt{--max-num-pages} behavior remains available when auto-sizing is disabled. With the typical 25-request workload, four concurrent slots, 512-token pages, and zero headroom, the log reported \texttt{demand=4}, \texttt{MPK\_floor=4}, and \texttt{selected=4}: a 224 MiB KV pool.
+
+\section{Experiment A: Oversized vs. Optimized Pool}
+A controlled four-request comparison kept the workload, two-slot concurrency limit, and maximum sequence length fixed while changing KV configuration.
+\begin{table}[H]\centering\small
+\caption{Four-request KV configuration comparison.}
+\begin{tabular}{lrr}\toprule
+Metric & Oversized baseline & Optimized\\\midrule
+KV page size (tokens) & 4,096 & 512\\
+KV page count & 4 & 2\\
+Memory per page (MiB) & 448 & 56\\
+KV pool (MiB) & 1,792 & 112\\
+Post-inference GPU usage (GiB) & 4.5450 & 2.9044\\
+Reported latency (ms/token) & 3.0518 & 3.0475\\
+Saved output agreement & Reference & 4/4\\\bottomrule
+\end{tabular}\end{table}
+
+\begin{figure}[H]\centering
+\begin{tikzpicture}
+\begin{axis}[ybar,bar width=29pt,width=.79\linewidth,height=5.2cm,ymin=0,ymax=5.3,
+ ylabel={GPU memory after inference (GiB)},symbolic x coords={Oversized,Optimized},xtick=data,
+ nodes near coords, nodes near coords align={vertical},every node near coord/.append style={font=\small},
+ enlarge x limits=.45,axis lines*=left,tick style={draw=none}, title={KV configuration: four-request workload}]
+\addplot[fill=slate,draw=slate] coordinates {(Oversized,4.5450)};
+\addplot[fill=blue,draw=blue] coordinates {(Optimized,2.9044)};
+\end{axis}\end{tikzpicture}
+\caption{Post-inference GPU memory for an oversized KV pool and a smaller pool with the same workload.}
+\end{figure}
+
+The reduction was $(4.5450-2.9044)/4.5450=\mathbf{36.1\%}$, or approximately 1.6406 GiB. KV allocation fell by 93.75\%. Reported latency differed by only about 0.14\% between single runs, with all four saved request sequences matching. This supports reducing over-allocation but does not establish statistical performance equivalence.
+
+\section{Experiment B: Request Count and Concurrency}
+Increasing request count from 4 to 25 while holding two concurrent slots and a two-page, 512-token pool fixed left post-inference GPU usage unchanged at 2.9044 GiB. Reported latency rose from 3.0475 to 8.6596 ms/token, but the workloads involved different total work and should not be interpreted as matched performance trials.
+
+\begin{table}[H]\centering\small
+\caption{Twenty-five typical BurstGPT requests with different configured concurrency limits.}
+\begin{tabular}{lrrr}\toprule
+Metric & 2 slots & 4 slots & 8 slots\\\midrule
+KV pages (512 tokens each) & 2 & 4 & 8\\
+KV pool (MiB) & 112 & 224 & 448\\
+Post-inference GPU usage (GiB) & 2.9044 & 3.0137 & 3.2325\\
+Reported latency (ms/token) & 8.6596 & 6.7959 & 6.8119\\\bottomrule
+\end{tabular}\end{table}
+
+\begin{figure}[H]\centering
+\begin{tikzpicture}
+\begin{axis}[width=.78\linewidth,height=5.3cm,xmin=1.5,xmax=8.5,ymin=2.8,ymax=3.42,
+ xtick={2,4,8},xlabel={Maximum concurrent request slots},ylabel={GPU memory (GiB)},
+ grid=major,grid style={gray!17},axis lines*=left, title={GPU memory vs. configured concurrency}]
+\addplot[blue,thick,mark=*,mark size=2.7pt] coordinates {(2,2.9044)(4,3.0137)(8,3.2325)};
+\end{axis}\end{tikzpicture}
+\caption{GPU memory increases with the KV pages allocated to support additional concurrent slots.}
+\end{figure}
+
+Adding two slots increased KV capacity by 112 MiB, while adding four further slots increased it by another 224 MiB. Whole-GPU memory closely tracked these increments. The reported latency metric improved from two to four slots by approximately 21.5\%, with no additional improvement at eight slots in the single-run results. These figures do not include per-request latency, time-to-first-token, or throughput measurements.
+
+\begin{figure}[H]\centering
+\begin{tikzpicture}
+\begin{axis}[ybar,bar width=25pt,width=.76\linewidth,height=5.0cm,ymin=0,ymax=10,
+ ylabel={Driver-reported latency (ms/token)},symbolic x coords={2,4,8},xtick=data,
+ xlabel={Maximum concurrent request slots},enlarge x limits=.4,
+ nodes near coords, every node near coord/.append style={font=\small, /pgf/number format/fixed, /pgf/number format/precision=3},
+ axis lines*=left,title={Reported latency vs. concurrency}]
+\addplot[fill=blue,draw=blue] coordinates {(2,8.6596)(4,6.7959)(8,6.8119)};
+\end{axis}\end{tikzpicture}
+\caption{Driver-reported experiment timing for the same 25-request trace sample; not a per-request latency distribution.}
+\end{figure}
+
+\section{Experiment C: Automatic Sizing and Pool Capacity}
+With 25 typical requests, four slots, and 512-token pages, automatic sizing selected four pages (224 MiB), matching the manual four-page configuration. Both used 3.0137 GiB of GPU memory; reported latencies were 6.7956 and 6.7959 ms/token, respectively.
+
+Holding concurrency at four slots while increasing page count from four to eight increased pool capacity from 224 to 448 MiB and total device usage from 3.0137 to 3.2325 GiB (about 6.8\%). The two manual configurations had 25/25 matching saved request sequences in that pair of runs. Thus the automatic mode reproduced a sensible manual allocation, but \textbf{did not save additional memory relative to manual four-page sizing}.
+
+Three identical automatic-sizing trials all used 3.0137 GiB. Their reported latencies were 6.7956, 6.7956, and 6.7945 ms/token, respectively. Output-token agreement was not perfect (Section~\ref{sec:correctness}).
+
+\section{Experiment D: Page Granularity}
+With 25 typical requests, four slots, and a 512-token maximum sequence, the automatic sizing policy selected four 512-token pages or eight 256-token pages. Each configuration reserved \textbf{224 MiB} of KV memory and used \textbf{3.0137 GiB} of device memory after inference.
+\begin{table}[H]\centering\small
+\caption{Automatic sizing under two KV page sizes.}
+\begin{tabular}{lrr}\toprule
+Metric & 512-token pages & 256-token pages\\\midrule
+Selected pages & 4 & 8\\
+Page footprint (MiB) & 56 & 28\\
+KV pool (MiB) & 224 & 224\\
+Post-inference GPU usage (GiB) & 3.0137 & 3.0137\\
+Reported latency (ms/token) & 6.7956 & 6.8002\\\bottomrule
+\end{tabular}\end{table}
+
+The workload demand and MPK floor were both four pages at the larger granularity and eight pages at the smaller granularity. Halving page size thus doubled page count with no net memory reduction. This illustrates that smaller KV pages do not guarantee a smaller total pool when the allocator reserves capacity for maximum concurrent sequences.
+
+\section{Experiment E: Typical and Peak BurstGPT Samples}
+We ran the first 25 eligible requests from each window using automatic sizing, four concurrent slots, 256-token pages, and a 512-token maximum sequence. Both runs calculated \texttt{demand=8}, \texttt{MPK\_floor=8}, and \texttt{selected=8}, reserving 224 MiB.
+
+\begin{table}[H]\centering\small
+\caption{Automatic sizing for typical and peak BurstGPT request-length samples.}
+\begin{tabular}{lrr}\toprule
+Metric & Typical & Peak\\\midrule
+Total requests in original window & 45 & 7,188\\
+Requests selected & 25 & 25\\
+Selected KV pages & 8 & 8\\
+KV pool (MiB) & 224 & 224\\
+Post-inference GPU usage (GiB) & 3.0137 & 3.0137\\
+Reported latency (ms/token) & 6.8002 & 5.6349\\\bottomrule
+\end{tabular}\end{table}
+
+\begin{figure}[H]\centering
+\begin{tikzpicture}
+\begin{axis}[ybar,bar width=32pt,width=.76\linewidth,height=5cm,ymin=0,ymax=8,
+ ylabel={Driver-reported latency (ms/token)},symbolic x coords={Typical,Peak},xtick=data,
+ enlarge x limits=.45,nodes near coords,axis lines*=left,
+ title={BurstGPT samples: 25 requests each}]
+\addplot[fill=blue,draw=blue] coordinates {(Typical,6.8002)};
+\addplot[fill=orange,draw=orange] coordinates {(Peak,5.6349)};
+\end{axis}\end{tikzpicture}
+\caption{Reported timing differs with sample composition; both workloads used the same 224 MiB KV pool and 3.0137 GiB total GPU memory.}
+\end{figure}
+
+The peak sample's reported timing was approximately 17.1\% lower, but the two traces select different request lengths and total work. This is \emph{not} evidence of a speedup caused by automatic sizing. Importantly, processing 25 selected peak-window requests is not a replay of all 7,188 requests over ten minutes.
+
+\section{Correctness and Reproducibility}\label{sec:correctness}
+The four-request optimized test agreed exactly with the oversized reference on all four saved request sequences. For the 25-request concurrency comparisons, agreement relative to the two-slot run was 19/25 for both four and eight slots, while the four- and eight-slot runs matched 24/25.
+
+We investigated whether differences were caused by insufficient KV capacity. At four concurrent slots, manually allocated four- and eight-page runs agreed on 25/25 saved sequences, despite different total KV capacity. Nevertheless, the manual four-page and automatic four-page runs agreed on only 24/25; request 11 first differed at saved-token index 18.
+
+Most importantly, three repetitions with \emph{identical} automatic four-page configuration showed run-to-run variation:
+\begin{table}[H]\centering\small
+\caption{Pairwise saved-token agreement for identical automatic-sizing runs.}
+\begin{tabular}{lr}\toprule
+Comparison & Matching sequences\\\midrule
+Run 1 vs. Run 2 & 24/25\\
+Run 1 vs. Run 3 & 23/25\\
+Run 2 vs. Run 3 & 24/25\\\bottomrule
+\end{tabular}\end{table}
+
+Requests 4 and 11 varied across these repetitions. Because decoding used no sampling, this non-reproducibility deserves investigation. It might involve scheduling, batch-dependent numerical differences, or an implementation issue; the available results do not identify the cause. Saved-token agreement and successful completion are limited checks, not proof of numerical equivalence to an independent reference.
+
+\section{Limitations and Next Steps}
+\begin{enumerate}
+\item \textbf{Conservative floor:} MPK's \texttt{pages\_needed()} minimum equaled the estimated demand in the tested configurations, limiting any extra reduction from request-specific information. Relaxing it safely requires scheduler and capacity validation.
+\item \textbf{Pre-inference sizing only:} The algorithm allocates once before execution and does not expand or shrink the KV pool dynamically.
+\item \textbf{No arrival-time replay:} The driver uses token lengths, not BurstGPT's timestamped arrival process, and does not measure actual live-concurrency demand over time.
+\item \textbf{Limited timing metrics:} Single driver-reported ms/token values cannot substitute for per-request latency, time-to-first-token, throughput, and repeated comparable trials.
+\item \textbf{Output variability:} Identical configurations yielded occasional token differences. Compare repeated MPK runs with independent reference outputs and inspect numerical and scheduling behavior.
+\item \textbf{Isolation of optimizations:} Prior weight-release improvements were not enabled here; combining them requires a separately controlled experiment.
+\end{enumerate}
+
+Next work should examine actual KV page allocation/release traces, identify a provably safe demand-based capacity bound that can improve upon MPK's global floor, add arrival-aware workload replay, investigate output determinism, and integrate Week 3 and Week 4 results for the final report and poster.
+
+\section{Conclusion}
+Week 4 established a practical, workload-aware \emph{pre-inference} KV-pool sizing mode and evaluated KV memory behavior on BurstGPT-derived multi-request workloads. The strongest controlled comparison reduced GPU memory by \textbf{36.1\%} through avoidance of an oversized KV configuration, while fixed-capacity tests showed that GPU memory primarily tracked configured concurrent request capacity, not total queued requests.
+
+The automatic policy matched manually selected page counts and memory footprints across typical and peak samples. Its additional memory benefit over the existing MPK minimum floor remains unproven in these workloads, and exact token reproducibility requires further investigation. These findings provide a documented implementation and experimental basis for the team's final memory optimization evaluation.
+\end{document}
