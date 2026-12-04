@@ -1,0 +1,45 @@
+{
+ "phases": [
+  {
+   "phase": "start",
+   "used_gib": 0.41607666015625,
+   "total_gib": 39.4925537109375,
+   "torch_allocated_gib": 0.0,
+   "torch_reserved_gib": 0.0,
+   "torch_max_allocated_gib": 0.0
+  },
+  {
+   "phase": "model_loaded",
+   "used_gib": 2.61920166015625,
+   "total_gib": 39.4925537109375,
+   "torch_allocated_gib": 1.8362417221069336,
+   "torch_reserved_gib": 2.130859375,
+   "torch_max_allocated_gib": 2.124661445617676
+  },
+  {
+   "phase": "graph_built",
+   "used_gib": 2.92193603515625,
+   "total_gib": 39.4925537109375,
+   "torch_allocated_gib": 2.153263568878174,
+   "torch_reserved_gib": 2.423828125,
+   "torch_max_allocated_gib": 2.1657114028930664
+  },
+  {
+   "phase": "kernel_initialised",
+   "used_gib": 3.48638916015625,
+   "total_gib": 39.4925537109375,
+   "torch_allocated_gib": 2.153263568878174,
+   "torch_reserved_gib": 2.423828125,
+   "torch_max_allocated_gib": 2.1657114028930664
+  },
+  {
+   "phase": "after_run",
+   "used_gib": 3.50592041015625,
+   "total_gib": 39.4925537109375,
+   "torch_allocated_gib": 2.153263568878174,
+   "torch_reserved_gib": 2.423828125,
+   "torch_max_allocated_gib": 2.1657114028930664
+  }
+ ],
+ "note": "used = cudaMemGetInfo total - free (whole GPU); used - torch_reserved = CUDA context + MPK's own cudaMalloc buffers + other processes"
+}

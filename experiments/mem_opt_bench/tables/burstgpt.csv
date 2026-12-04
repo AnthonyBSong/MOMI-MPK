@@ -1,0 +1,5 @@
+model,mem_opt,run,repeats,kv_pages,kv_block_tokens,kv_pool_mib,gpu_gib,gpu_peak_gib,torch_reserved_gib,torch_allocated_gib,scheduler_steps,kv_log_verified,requests,run_time_s
+Qwen3-0.6B,none,mo_typ_base,3,16,4096,7168.0,9.795,9.795,8.713,8.429,4434,True,45,14.88
+Qwen3-0.6B,pool,mo_typ_pool,3,53,128,742.0,3.506,3.506,2.424,2.153,4434,True,45,14.867
+Qwen3-0.6B,"pool, 448 MiB budget",mo_typ_floor,3,32,128,448.0,3.232,3.232,2.15,1.866,4896,True,45,16.298
+Qwen3-0.6B,"pool,weights,head",mo_typ_all,3,53,128,742.0,2.998,2.998,1.916,1.317,4434,True,45,14.857

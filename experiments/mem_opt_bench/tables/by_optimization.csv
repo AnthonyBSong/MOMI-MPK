@@ -1,0 +1,6 @@
+model,mem_opt,run,repeats,ms_per_token,kv_pages,kv_block_tokens,kv_pool_mib,gpu_gib,gpu_peak_gib,torch_reserved_gib,torch_allocated_gib,tokens_match_base
+Qwen3-0.6B,none,mo_demo_base,3,1.751,16,4096,7168.0,9.795,9.795,8.713,8.427,100
+Qwen3-0.6B,pool,mo_demo_pool,3,1.822,1,256,28.0,2.822,2.822,1.74,1.454,100
+Qwen3-0.6B,weights,mo_demo_weights,3,1.767,16,4096,7168.0,9.58,9.775,8.498,7.88,100
+Qwen3-0.6B,head,mo_demo_head,3,1.77,16,4096,7168.0,9.287,9.287,8.205,8.137,100
+Qwen3-0.6B,"pool,weights,head",mo_demo_all,3,1.761,1,256,28.0,2.315,2.315,1.232,0.618,100

@@ -1,0 +1,74 @@
+{
+  "name": "mem_opt_bench",
+  "description": "MPK as it was (no flag) against MPK with --mem-opt (pool, weights, head) under the shared baseline protocol (configs/system/baseline_mpk_protocol.json: demo prompt as 39 token ids, greedy, end-of-sequence ignored, 128 generated tokens, 8 tokens per step), on every Qwen3 model. *_1tok (max_seq_length 40) gives the time to first token, *_128tok (167) the full run; the time per output token is their difference divided by 127. *_b8_128tok runs 8 identical requests at once. Each run logs GPU memory per phase. Compare with pt_eager and pt_cudagraph of configs/system/baseline_pytorch.json run in the same session (scripts/experiments/mem_opt_bench_session.sh).",
+  "system": "mpk_demo",
+  "models": "configs/models/qwen3_dense.json",
+  "common_args": [
+    "--use-mirage",
+    "--ignore-eos",
+    "--max-num-batched-tokens",
+    "8",
+    "--memory-log",
+    "{tables}/memory_phases.json"
+  ],
+  "runs": [
+    {
+      "name": "mpk_base_1tok",
+      "args": [
+        "--max-seq-length",
+        "40",
+        "--max-num-batched-requests",
+        "1"
+      ]
+    },
+    {
+      "name": "mpk_base_128tok",
+      "args": [
+        "--max-seq-length",
+        "167",
+        "--max-num-batched-requests",
+        "1"
+      ]
+    },
+    {
+      "name": "mpk_base_b8_128tok",
+      "args": [
+        "--max-seq-length",
+        "167",
+        "--max-num-batched-requests",
+        "8"
+      ]
+    },
+    {
+      "name": "mpk_opt_1tok",
+      "args": [
+        "--max-seq-length",
+        "40",
+        "--max-num-batched-requests",
+        "1",
+        "--mem-opt"
+      ]
+    },
+    {
+      "name": "mpk_opt_128tok",
+      "args": [
+        "--max-seq-length",
+        "167",
+        "--max-num-batched-requests",
+        "1",
+        "--mem-opt"
+      ]
+    },
+    {
+      "name": "mpk_opt_b8_128tok",
+      "args": [
+        "--max-seq-length",
+        "167",
+        "--max-num-batched-requests",
+        "8",
+        "--mem-opt"
+      ]
+    }
+  ],
+  "timeout_s": 600
+}

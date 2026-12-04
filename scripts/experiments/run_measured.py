@@ -8,6 +8,10 @@ import os
 import sys
 import time
 
+# Before torch starts its allocator, as the drivers do; they run after torch.cuda.init() below, too late to set it.
+if any(a.startswith("--mem-opt") for a in sys.argv):
+    os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True")
+
 import torch
 
 UPSTREAM_DEMO = os.path.join(os.environ["MIRAGE_HOME"], "demo", "qwen3", "demo.py")
@@ -105,6 +109,7 @@ def main():
         "torch_max_allocated_gib": gib(torch.cuda.max_memory_allocated()),
         "torch_max_reserved_gib": gib(torch.cuda.max_memory_reserved()),
         "torch_allocated_end_gib": gib(torch.cuda.memory_allocated()),
+        "alloc_conf": os.environ.get("PYTORCH_CUDA_ALLOC_CONF"),
     }
     model = ns.get("model")
     if model is not None:
