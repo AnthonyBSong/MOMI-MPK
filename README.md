@@ -62,14 +62,3 @@ device saving.
                                  week 3 pool, weight-release and intermediate-memory runs, week 4 BurstGPT
                                  pools, mem_opt/ savings
     tests/                       planner and scheduler checks (no GPU)
-
-## Reproduce
-
-On Perlmutter (`LIMO_ACCOUNT` is the SLURM account):
-
-    scripts/setup/create_env.sh && scripts/setup/clone_mirage.sh && scripts/setup/build_mirage.sh
-    scripts/setup/download_models.sh configs/models/qwen3_dense.json
-    scripts/experiments/launch.sh 00:45:00 configs/workloads/mem_opt.json   # each optimization alone
-    python scripts/analysis/mem_opt_savings.py
-
-Without a GPU: `git submodule update --init mirage && pytest tests`.
