@@ -1,24 +1,9 @@
-"""Turn the BurstGPT trace into a Qwen workload: statistics and request samples for the week-2 analysis.
-
-Requires: Python 3.8+, no GPU. Usage:
-    python scripts/analysis/burstgpt_to_qwen.py data/burstgpt/qwen data/burstgpt/raw/BurstGPT_without_fails_1.csv \
-        [data/burstgpt/raw/BurstGPT_without_fails_2.csv ...]
-The first file supplies the samples; every file gets its own statistics (stats.json "per_file").
-
-BurstGPT records, per request: arrival time (seconds from midnight of day 1), model (ChatGPT or GPT-4),
-request and response token counts (OpenAI's cl100k_base tokenizer), and log type (conversation or API).
-It has no prompt text. Converting to Qwen:
-  * Token counts: Qwen3's tokenizer and cl100k_base give nearly the same counts for English (measured
-    Qwen/GPT = 1.002 on prose, 1.001 on Python code, 1.050 on technical markdown), so counts are kept as they
-    are (--ratio 1.0). Chinese text needs far fewer Qwen tokens (measured 0.635 and 0.619 on two novels);
-    the trace's language mix is unknown, so stats.json also reports the length statistics at that ratio.
-  * Prompt content: experiments build prompts of the sampled length with synthetic_prompt_ids() from
-    scripts/experiments/baseline_common.py (deterministic Qwen token ids); memory and time depend on the
-    length, not the content, for a dense model.
-Outputs in <out_dir>: stats.json, random_1000.csv, window_typical_10min.csv, window_peak_10min.csv,
-hourly_profile.csv, kvlog_8.csv (8 requests that arrive together, each running to --kvlog-seq-length total
-tokens, for the MPK KV page log validation run) and kvlog_1.csv (the first of them alone).
-"""
+# BurstGPT trace -> Qwen workload: length statistics and request samples (no GPU).
+# Usage: python scripts/analysis/burstgpt_to_qwen.py data/burstgpt/qwen data/burstgpt/raw/<trace>.csv [more.csv ...]
+# The first CSV supplies the samples; stats.json has statistics for each. Token counts are kept: Qwen3 and
+# cl100k_base agree within 5% on English (Chinese needs about 0.63x, also in stats.json). The trace has no
+# text, so runs use synthetic prompts of the sampled length (baseline_common.synthetic_prompt_ids).
+# Writes stats.json, random_1000.csv, window_{typical,peak}_10min.csv, hourly_profile.csv, kvlog_{8,1}.csv.
 import argparse
 import collections
 import csv

@@ -1,28 +1,9 @@
-"""One comparison table per model across MPK, the PyTorch ladder, vLLM and SGLang.
-
-Requires: Python 3.8+, no GPU. Usage:
-    python compare_baselines.py <experiments/<model>_<MMDDYY>> <out_dir>
-Reads tables/<run>/{run.json, metrics.json, output.json}, traces/<run>/{smi_timeline.csv, run.log};
-writes <out_dir>/baseline_comparison.csv (one row per system, mode and batch size) and prints it.
-
-Columns, all under the shared protocol (39-token prompt, 128 generated tokens, greedy, end-of-sequence
-ignored): ttft_ms, tpot_ms, throughput_tok_s; weights_gib (parameter bytes with a tied input embedding and
-output head counted once, the same quantity for every system: taken from this model's PyTorch or MPK runs,
-because the checkpoints of tied models, Qwen3-0.6B and 1.7B, store the head a second time; checkpoint bytes
-only when neither run exists); load_memory_gib (memory the system itself reports after loading, which can include
-more than the weights); kv_pool_gib, kv_capacity_tokens,
-kv_granularity_tokens (tokens per KV block or page), kv_used_tokens (prompt + generated per request x
-batch), kv_used_pct; kv_waste_in_last_block_tokens (slots reserved but unused in each request's last
-block); activation_gib; cuda_graph_gib (PyTorch: warm-up reserve growth of the graph modes only);
-warmup_reserved_growth_gib (PyTorch); smi_peak_gib (device-level, every process); startup_s;
-bandwidth_pct (weight bytes read per token / TPOT / A100 peak, batch 1); tokens_match_eager (how many
-leading generated tokens equal the PyTorch eager run's); for the PyTorch rows, profile_* from the matching
-prof_<mode> run (configs/system/baseline_pytorch_profile.json): GPU operations, host kernel-launch calls and CUDA
-graph launches per generated token, GPU time per token, the profiling run's own TPOT, and GPU busy share.
-MPK runs come from configs/system/baseline_mpk_protocol.json: TTFT from mpk_proto_1tok, TPOT from the
-difference to mpk_proto_128tok. MPK's TTFT includes its kernel launch and first scheduling pass
-(column ttft_includes_kernel_launch); its TPOT, from the difference of two runs, does not.
-"""
+# One comparison table per model across MPK, the PyTorch ladder, vLLM and SGLang (no GPU).
+# Usage: python compare_baselines.py <experiments/<model>_<MMDDYY>> <out_dir>   -> baseline_comparison.csv
+# Reads tables/<run>/{run.json, metrics.json, output.json} and traces/<run>/{smi_timeline.csv, run.log}.
+# Every row: 39-token prompt, 128 generated tokens, greedy, end-of-sequence ignored.
+# weights_gib counts a tied embedding and head once. MPK: TTFT from mpk_proto_1tok (includes the kernel
+# launch), TPOT from the difference to mpk_proto_128tok.
 import argparse
 import csv
 import json
@@ -63,9 +44,8 @@ VLLM_LOG = {
 }
 
 
+# Memory lines of the run log (SGLang's child process prints them; vLLM's log capture misses them).
 def log_values(path):
-    """Memory lines from the run log: SGLang prints them from its scheduler process, and vLLM's
-    in-process log capture (scripts/experiments/vllm_baseline.py) misses them, so both are read here."""
     try:
         text = open(path, errors="replace").read()
     except FileNotFoundError:
@@ -92,15 +72,15 @@ PROFILE_KEYS = ("gpu_ops_per_token", "kernel_launch_calls_per_token", "graph_lau
                 "tpot_ms", "gpu_busy_pct")
 
 
+# SGLang: memory of all captured CUDA graphs, prefill and decode.
 def engine_graph_gib(mem):
-    """SGLang: memory of all captured CUDA graphs (it captures prefill graphs as well as decode graphs)."""
     g = (mem.get("engine_memory_usage") or {}).get("graph")
     return round(sum(v for v in g.values() if v), 3) if g else None
 
 
+# PyTorch graph modes: reserve added while compiling and capturing (the CUDA graph pool).
+# None without graphs, and when negative (the allocator released cached blocks meanwhile).
 def pt_graph_gib(m):
-    """PyTorch graph modes: reserve added while compiling and capturing, which holds the CUDA graph pool.
-    None for modes without graphs, and when negative (the allocator released cached blocks meanwhile)."""
     g = m.get("memory", {}).get("warmup_reserved_growth_gib")
     if m.get("system") != "pytorch" or "cudagraph" not in m.get("mode", "") or g is None or g < 0:
         return None
@@ -111,8 +91,8 @@ def timed_ms(o):
     return o["latency_ms_per_token"] * (o["prompt_length"] + o["generate_length"])
 
 
+# All weights except the input embedding, of which one row per token is read (untied models).
 def bytes_read_per_token(model, weights_gib):
-    """All weights except the input embedding, of which one row per token is read (untied models)."""
     if weights_gib is None:
         return None
     emb = 151936 * 4096 * 2 if "8B" in model else 0
@@ -226,9 +206,8 @@ def main():
         print("| " + " | ".join("" if r.get(c) is None else str(r.get(c)) for c in cols) + " |")
 
 
+# Parameter GiB with tied weights counted once, from a PyTorch or MPK run of this model.
 def param_gib(tables):
-    """Parameter GiB with tied weights counted once, from a PyTorch (memory.weights_gib) or MPK
-    (model_param_gib) run of this model."""
     for run in sorted(os.listdir(tables)):
         m = load(os.path.join(tables, run, "metrics.json"))
         v = (m.get("memory", {}).get("weights_gib") if m.get("system") == "pytorch" else None) or m.get("model_param_gib")
@@ -237,8 +216,8 @@ def param_gib(tables):
     return None
 
 
+# KV bytes per token, from any baseline run of this model that recorded it.
 def load_kv_bytes(tables):
-    """KV bytes per token, from any baseline run of this model that recorded it."""
     for run in os.listdir(tables):
         v = load(os.path.join(tables, run, "metrics.json")).get("memory", {}).get("kv_bytes_per_token")
         if v:

@@ -1,10 +1,5 @@
-"""Collect every run of one experiment folder into a summary table.
-
-Requires: Python 3.8+, no GPU. Usage:
-    python summarize_runs.py <experiments/<model>_<MMDDYY>> <out_dir>
-Reads tables/<run>/{run.json, metrics.json, output.json, tgraph_summary.json, profile_summary.json};
-writes <out_dir>/summary.csv and prints it as a Markdown table.
-"""
+# Collect every run of one experiment folder into <out_dir>/summary.csv (no GPU).
+# Usage: python summarize_runs.py <experiments/<model>_<MMDDYY>> <out_dir>
 import argparse
 import csv
 import json
