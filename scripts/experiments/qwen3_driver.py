@@ -51,7 +51,12 @@
 #     pool: MPK picks the KV block size and the pool (kv_planner.plan_smallest_pool, from the request lengths
 #     when --requests gives them) and builds the kernel with kv_admission, so a request waits for pages
 #     instead of trapping. Overrides --page-size and --max-num-pages; --kv-budget may go below the worst case.
+#     weights: once the kernel is initialised, MPK frees the q/k/v and gate/up weights it only reads through
+#     their shuffled copies (PersistentKernel.release_shuffled_inputs; memory phase weights_released). The
+#     torch allocator runs with expandable segments so the freed memory goes back to the device.
 import os as _os, sys as _sys
+if any(a.startswith("--mem-opt") for a in _sys.argv):  # Limo: before torch starts its allocator
+    _os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True")
 _sys.path.insert(0, _os.path.join(_os.environ["MIRAGE_HOME"], "demo", "qwen3"))
 from models.modeling_qwen3 import Qwen3ForCausalLM, plan_qwen3_kv_cache
 from transformers import AutoTokenizer, AutoConfig
@@ -232,11 +237,11 @@ if __name__ == "__main__":
                         help="Limo: write task graph, CUDA code and nvcc command to --output-dir, then exit")
     parser.add_argument("--prebuilt-kernel", default=None,
                         help="Limo: load the launcher built from --emit-only output in this directory")
-    parser.add_argument("--mem-opt", nargs="?", const="pool", default="",
-                        help="Limo: MPK memory savings, all or a comma list of: pool")
+    parser.add_argument("--mem-opt", nargs="?", const="pool,weights", default="",
+                        help="Limo: MPK memory savings, all or a comma list of: pool, weights")
     args = parser.parse_args()
     mem_opt = set(args.mem_opt.split(",")) - {""} if args.use_mirage else set()
-    if not mem_opt <= {"pool"}:
+    if not mem_opt <= {"pool", "weights"}:
         parser.error(f"unknown --mem-opt choice in {args.mem_opt!r}")
     if args.do_sample and args.temperature <= 0.0:
         parser.error("--do-sample needs --temperature > 0 "
@@ -1053,6 +1058,9 @@ if __name__ == "__main__":
         else:
             mpk.compile(output_dir=args.output_dir)
         _mem_phase("kernel_initialised")
+        if "weights" in mem_opt:  # Limo: see the header
+            print(f"Limo: freed {mpk.release_shuffled_inputs(model) / 2**20:.0f} MiB of unshuffled weights")
+            _mem_phase("weights_released")
         if args.profiling and args.profile_all_steps:
             _profiler_full = mpk.profiler_tensor
             mpk.profiler_tensor = None  # Limo: the kernel keeps the pointer; skip MPK's export after the run
