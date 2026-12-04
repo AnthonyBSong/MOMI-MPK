@@ -1,0 +1,198 @@
+{
+  "name": "week2_memory",
+  "description": "Week-2 memory profiling runs (docs/week2.md 4, steps 5-7), on the team fork's limo branch (profile-all-steps, scheduler profiler tracks, task-id log, per-request maximum length; all default off). Every run: MPK, at most 512 tokens per request, 8 tokens per step, end-of-sequence ignored, GPU memory written at each phase (memory_phases.json). r1_*: the demo prompt (39 tokens) and 64 generated tokens, one request, without and with whole-run profiling plus task ids (the difference is the profiler overhead). kvlog8: the 8 BurstGPT requests of data/burstgpt/qwen/kvlog_8.csv with their real response lengths on the real kernel (week-1 used the simulator plus EOS-free runs to 512). burst_typ_R*: the typical 10-minute BurstGPT window (25 of 45 requests fit in 512 tokens), every request with its own prompt and response length, all queued at t=0 (offline mode admits them FIFO as slots free), with MPK's KV page event log; R = batch slots. page256/page128: the same at R=8 with smaller pages and the same pool bytes (64-token pages are rejected by MPK: pages must be a multiple of the 128-token KV tile). burst_typ_R8_prof: the first 16 of those requests, profiled at every step with task ids, joined to the KV log in limo/trace.py. burst_peak_R8: the first 256 fitting requests of the busiest window. Profiler buffers are sized from about 160 entries per worker per step (week-1 profile_summary.json: 9,431 task events in one 0.6B step over 96 workers), with headroom; a full buffer drops entries instead of overflowing (TB_PROFILER_MAX_ENTRIES).",
+  "models": "configs/models/qwen3_dense.json",
+  "common_args": [
+    "--use-mirage",
+    "--ignore-eos",
+    "--max-seq-length",
+    "512",
+    "--max-num-batched-tokens",
+    "8",
+    "--memory-log",
+    "{tables}/memory_phases.json"
+  ],
+  "runs": [
+    {
+      "name": "w2_r1",
+      "tgraph": true,
+      "args": [
+        "--max-num-batched-requests",
+        "1",
+        "--response-lengths",
+        "64"
+      ]
+    },
+    {
+      "name": "w2_kvlog8",
+      "tgraph": true,
+      "models": [
+        "Qwen/Qwen3-0.6B",
+        "Qwen/Qwen3-1.7B"
+      ],
+      "args": [
+        "--max-num-batched-requests",
+        "8",
+        "--requests",
+        "data/burstgpt/qwen/kvlog_8.csv",
+        "--kv-event-log",
+        "{tables}/kv_events.csv"
+      ]
+    },
+    {
+      "name": "w2_r1_prof_all",
+      "tgraph": true,
+      "args": [
+        "--max-num-batched-requests",
+        "1",
+        "--response-lengths",
+        "64",
+        "--profiling",
+        "--profile-all-steps",
+        "--task-id-log",
+        "--profiler-entries",
+        "4000000",
+        "--profiler-out",
+        "{traces}/profiler_full.pt"
+      ]
+    },
+    {
+      "name": "w2_burst_typ_R8",
+      "tgraph": true,
+      "args": [
+        "--max-num-batched-requests",
+        "8",
+        "--requests",
+        "data/burstgpt/qwen/window_typical_10min.csv",
+        "--kv-event-log",
+        "{tables}/kv_events.csv"
+      ]
+    },
+    {
+      "name": "w2_burst_typ_R8_prof",
+      "tgraph": true,
+      "models": [
+        "Qwen/Qwen3-0.6B",
+        "Qwen/Qwen3-1.7B"
+      ],
+      "args": [
+        "--max-num-batched-requests",
+        "8",
+        "--requests",
+        "data/burstgpt/qwen/window_typical_10min.csv",
+        "--requests-limit",
+        "16",
+        "--kv-event-log",
+        "{tables}/kv_events.csv",
+        "--profiling",
+        "--profile-all-steps",
+        "--task-id-log",
+        "--profiler-entries",
+        "16000000",
+        "--profiler-out",
+        "{traces}/profiler_full.pt"
+      ]
+    },
+    {
+      "name": "w2_burst_typ_R1",
+      "tgraph": true,
+      "models": [
+        "Qwen/Qwen3-0.6B"
+      ],
+      "args": [
+        "--max-num-batched-requests",
+        "1",
+        "--requests",
+        "data/burstgpt/qwen/window_typical_10min.csv",
+        "--kv-event-log",
+        "{tables}/kv_events.csv"
+      ]
+    },
+    {
+      "name": "w2_burst_typ_R2",
+      "tgraph": true,
+      "models": [
+        "Qwen/Qwen3-0.6B"
+      ],
+      "args": [
+        "--max-num-batched-requests",
+        "2",
+        "--requests",
+        "data/burstgpt/qwen/window_typical_10min.csv",
+        "--kv-event-log",
+        "{tables}/kv_events.csv"
+      ]
+    },
+    {
+      "name": "w2_burst_typ_R4",
+      "tgraph": true,
+      "models": [
+        "Qwen/Qwen3-0.6B"
+      ],
+      "args": [
+        "--max-num-batched-requests",
+        "4",
+        "--requests",
+        "data/burstgpt/qwen/window_typical_10min.csv",
+        "--kv-event-log",
+        "{tables}/kv_events.csv"
+      ]
+    },
+    {
+      "name": "w2_burst_typ_R8_page256",
+      "tgraph": true,
+      "models": [
+        "Qwen/Qwen3-0.6B"
+      ],
+      "args": [
+        "--max-num-batched-requests",
+        "8",
+        "--requests",
+        "data/burstgpt/qwen/window_typical_10min.csv",
+        "--page-size",
+        "256",
+        "--max-num-pages",
+        "256",
+        "--kv-event-log",
+        "{tables}/kv_events.csv"
+      ]
+    },
+    {
+      "name": "w2_burst_typ_R8_page128",
+      "tgraph": true,
+      "models": [
+        "Qwen/Qwen3-0.6B"
+      ],
+      "args": [
+        "--max-num-batched-requests",
+        "8",
+        "--requests",
+        "data/burstgpt/qwen/window_typical_10min.csv",
+        "--page-size",
+        "128",
+        "--max-num-pages",
+        "512",
+        "--kv-event-log",
+        "{tables}/kv_events.csv"
+      ]
+    },
+    {
+      "name": "w2_burst_peak_R8",
+      "tgraph": true,
+      "models": [
+        "Qwen/Qwen3-0.6B"
+      ],
+      "args": [
+        "--max-num-batched-requests",
+        "8",
+        "--requests",
+        "data/burstgpt/qwen/window_peak_10min.csv",
+        "--requests-limit",
+        "256",
+        "--kv-event-log",
+        "{tables}/kv_events.csv"
+      ]
+    }
+  ],
+  "timeout_s": 300
+}
