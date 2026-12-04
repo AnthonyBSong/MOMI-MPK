@@ -5,7 +5,7 @@ found into MPK itself, behind one flag.
 
 ## What changed in MPK
 
-`mirage/` is our fork (AnthonyBSong/mirage, branch `final-submission`: seven commits on top of the `limo`
+`mirage/` is our fork (AnthonyBSong/mirage, branch `final-submission`: seven commits on top of the `MOMI-MPK`
 branch that week 2 ran on).
 
 | `--mem-opt` choice | What MPK does | Where |
