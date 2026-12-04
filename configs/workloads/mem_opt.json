@@ -1,0 +1,138 @@
+{
+  "name": "mem_opt",
+  "description": "MPK with and without --mem-opt on one A100 (mirage at the fork's final-submission branch), one run per optimization so each saving is measured alone; compare memory_phases.json and metrics.json, and output.json for identical tokens. demo_*: the week 3 protocol (demo prompt, 128 generated tokens, 167-token sequences, 1 request). typ_*: the 45 requests of the typical BurstGPT window with their own lengths, 4096-token sequences, 8 slots, with the KV page log. typ_floor caps the pool at one sequence (32 x 128 tokens), so requests wait for pages. Every run: 8 tokens per step, end-of-sequence ignored.",
+  "models": [
+    "Qwen/Qwen3-0.6B"
+  ],
+  "common_args": [
+    "--use-mirage",
+    "--ignore-eos",
+    "--max-num-batched-tokens",
+    "8",
+    "--memory-log",
+    "{tables}/memory_phases.json"
+  ],
+  "runs": [
+    {
+      "name": "mo_demo_base",
+      "args": [
+        "--max-seq-length",
+        "167",
+        "--max-new-tokens",
+        "128",
+        "--max-num-batched-requests",
+        "1"
+      ]
+    },
+    {
+      "name": "mo_demo_pool",
+      "args": [
+        "--max-seq-length",
+        "167",
+        "--max-new-tokens",
+        "128",
+        "--max-num-batched-requests",
+        "1",
+        "--mem-opt",
+        "pool"
+      ]
+    },
+    {
+      "name": "mo_demo_weights",
+      "args": [
+        "--max-seq-length",
+        "167",
+        "--max-new-tokens",
+        "128",
+        "--max-num-batched-requests",
+        "1",
+        "--mem-opt",
+        "weights"
+      ]
+    },
+    {
+      "name": "mo_demo_head",
+      "args": [
+        "--max-seq-length",
+        "167",
+        "--max-new-tokens",
+        "128",
+        "--max-num-batched-requests",
+        "1",
+        "--mem-opt",
+        "head"
+      ]
+    },
+    {
+      "name": "mo_demo_all",
+      "args": [
+        "--max-seq-length",
+        "167",
+        "--max-new-tokens",
+        "128",
+        "--max-num-batched-requests",
+        "1",
+        "--mem-opt"
+      ]
+    },
+    {
+      "name": "mo_typ_base",
+      "args": [
+        "--max-seq-length",
+        "4096",
+        "--max-num-batched-requests",
+        "8",
+        "--requests",
+        "data/burstgpt/qwen/window_typical_10min.csv",
+        "--kv-event-log",
+        "{tables}/kv_events.csv"
+      ]
+    },
+    {
+      "name": "mo_typ_pool",
+      "args": [
+        "--max-seq-length",
+        "4096",
+        "--max-num-batched-requests",
+        "8",
+        "--requests",
+        "data/burstgpt/qwen/window_typical_10min.csv",
+        "--kv-event-log",
+        "{tables}/kv_events.csv",
+        "--mem-opt",
+        "pool"
+      ]
+    },
+    {
+      "name": "mo_typ_floor",
+      "args": [
+        "--max-seq-length",
+        "4096",
+        "--max-num-batched-requests",
+        "8",
+        "--requests",
+        "data/burstgpt/qwen/window_typical_10min.csv",
+        "--kv-event-log",
+        "{tables}/kv_events.csv",
+        "--mem-opt",
+        "pool",
+        "--kv-budget",
+        "448MiB"
+      ]
+    },
+    {
+      "name": "mo_typ_all",
+      "args": [
+        "--max-seq-length",
+        "4096",
+        "--max-num-batched-requests",
+        "8",
+        "--requests",
+        "data/burstgpt/qwen/window_typical_10min.csv",
+        "--kv-event-log",
+        "{tables}/kv_events.csv",
+        "--mem-opt"
+      ]
+    }
+  ]
+}
