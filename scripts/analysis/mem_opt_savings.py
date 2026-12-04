@@ -1,15 +1,8 @@
-"""Memory each MPK optimization (--mem-opt pool, weights, head) saves.
-Usage: python scripts/analysis/mem_opt_savings.py   -> experiments/mem_opt/tables/savings.csv
-Requires: the mirage submodule checked out (its kv_planner.py runs without a build or a GPU).
-
-source column:
-  measured  both ends ran on an A100 in weeks 2-4 (evidence names the file). The pools and the weight
-            release were set by hand in those runs; --mem-opt now makes the same choices inside MPK.
-  planner   pool sizes from the fork's kv_planner on the BurstGPT request lengths; not run on a GPU
-  computed  tensor sizes; not run on a GPU
-KV MiB = pages x block x KV bytes per token (week 1 baseline table). extra_sched_steps_pct replays the
-scheduler: 0 means the same schedule as an unlimited pool.
-"""
+# Memory each MPK optimization (--mem-opt pool, weights, head) saves -> experiments/mem_opt/tables/savings.csv
+# Usage: python scripts/analysis/mem_opt_savings.py   (needs the mirage submodule; no build, no GPU)
+# source column: measured = both ends ran on an A100 in weeks 2-4, pool and weight release set by hand
+# (--mem-opt now makes the same choices); planner = kv_planner on the BurstGPT lengths; computed = tensor sizes.
+# KV MiB = pages x block x KV bytes per token. extra_sched_steps_pct: 0 = same schedule as an unlimited pool.
 import csv
 import importlib.util
 import json
@@ -44,23 +37,23 @@ def load_planner():
     return mod
 
 
+# KV bytes per token and bytes of weights MPK keeps both plain and shuffled (week 1, measured).
 def baseline(model):
-    """KV bytes per token and bytes of weights MPK keeps both plain and shuffled (week 1, measured)."""
     mpk = next(r for r in rows_of(f"experiments/{model}_110426/tables/baseline_comparison.csv")
                if r["system"] == "mpk")
     run = next(r for r in rows_of(f"experiments/{model}_110226/tables/summary.csv") if r["run"] == "mpk_8tok")
     return float(mpk["kv_pool_gib"]) * 2**30 / int(mpk["kv_capacity_tokens"]), float(run["shuffled_mib"])
 
 
+# {'1x256': (GiB, ms per token)} from a results table whose configuration names end in PAGESxBLOCK.
+# ms is left out where the rows ran different requests.
 def measured(path, mem, ms=None):
-    """{'1x256': (GiB, ms per token)} from a results table whose configuration names end in PAGESxBLOCK.
-    Device memory follows the pool alone; ms is left out where the rows ran different requests."""
     return {re.search(r"(\d+x\d+)$", r["configuration"]).group(1): (float(r[mem]), ms and float(r[ms]))
             for r in rows_of(path) if re.search(r"\d+x\d+$", r["configuration"])}
 
 
+# Prompt and stop lengths of the requests the driver would run (same filter as qwen3_driver.py).
 def requests(name, seq, limit=None):
-    """Prompt and stop lengths of the requests the driver would run (same filter as qwen3_driver.py)."""
     rows = [(int(r["qwen_prompt_tokens"]), int(r["qwen_response_tokens"]))
             for r in rows_of(f"data/burstgpt/qwen/{name}")]
     rows = [(p, r) for p, r in rows if p >= 1 and r >= 1 and p + r <= seq][:limit]
@@ -83,8 +76,8 @@ def row(opt, flag, model, workload, before="", after="", weights="", steps="", s
     return out
 
 
+# Default pool -> pages for this run -> the planner's block size -> pool from the request lengths.
 def pool_rows(kp, model, workload, seq, slots, known, evidence, trace=None, limit=None):
-    """Default pool -> pages for this run -> the planner's block size -> pool from the request lengths."""
     per_token = baseline(model)[0]
 
     def plan(block):

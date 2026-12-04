@@ -1,5 +1,5 @@
-"""MPK's KV planner against the measured week 2 runs, and the savings table against its script.
-Run: pytest tests/test_mem_opt.py   (needs the mirage submodule checked out; no GPU, no MPK build)"""
+# MPK's KV planner against the measured week 2 runs, and the savings table against its script.
+# Run: pytest tests/test_mem_opt.py   (needs the mirage submodule checked out; no GPU, no MPK build)
 import csv
 import glob
 import json
@@ -27,9 +27,9 @@ def one_stream(kp, block):
                                         preferred_block_size=block, block_size_multiple_of=mo.KV_TILE)])
 
 
+# Peak pages held and scheduler passes of each logged run on the A100.
 @pytest.mark.parametrize("events", RUNS, ids=lambda p: "/".join(p.split(os.sep)[-4::2]))
 def test_replay_matches_the_measured_kv_log(kp, events):
-    """Peak pages held and scheduler passes of each logged run on the A100."""
     with open(os.path.join(os.path.dirname(events), "metrics.json")) as f:
         args = json.load(f)["demo_args"]
 

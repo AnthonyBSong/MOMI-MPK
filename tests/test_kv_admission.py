@@ -1,5 +1,5 @@
-"""MPK's generated offline scheduler, compiled for the host, with and without -DMPK_KV_ADMISSION.
-Run: pytest tests/test_kv_admission.py   (needs the mirage submodule and a C++ compiler; no GPU)"""
+# MPK's generated offline scheduler, compiled for the host, with and without -DMPK_KV_ADMISSION.
+# Run: pytest tests/test_kv_admission.py   (needs the mirage submodule and a C++ compiler; no GPU)
 import csv
 import os
 import shutil
@@ -14,8 +14,8 @@ ROOT = tm.ROOT
 CUH = os.path.join(ROOT, "mirage", "include", "mirage", "persistent_kernel", "persistent_kernel.cuh")
 
 
+# Run prepare_next_batch to the end. None if it trapped, else its KV events and what they add up to.
 def schedule(tmp_path, prompts, stops, slots, seq, block, pages, admission=False):
-    """Run prepare_next_batch to the end. None if it trapped, else its KV events and what they add up to."""
     cxx = shutil.which("c++") or shutil.which("g++")
     if not cxx or not os.path.exists(CUH):
         pytest.skip("needs a C++ compiler and the mirage submodule")
@@ -43,8 +43,8 @@ def schedule(tmp_path, prompts, stops, slots, seq, block, pages, admission=False
             "steps": sum(e[0] == 3 for e in events) - 1}
 
 
+# Same events, page ids included, as the A100 run with 512 pages of 128 tokens.
 def test_host_scheduler_reproduces_the_gpu_log(tmp_path):
-    """Same events, page ids included, as the A100 run with 512 pages of 128 tokens."""
     run = "experiments/Qwen3-0.6B_110526/tables/w2_burst_typ_R8_page128/kv_events.csv"
     with open(os.path.join(ROOT, run)) as f:
         gpu = [tuple(int(e[k]) for k in ("type", "group", "request_slot", "page")) for e in csv.DictReader(f)]
