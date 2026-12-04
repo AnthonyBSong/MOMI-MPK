@@ -4,6 +4,8 @@
 # experiments/Qwen3-0.6B_<MMDDYY>/tables/mo_typ_*/kv_events.csv. Needs matplotlib and the Libertinus fonts.
 # Charts: latency (TTFT, TPOT), memory, startup, memory_by_optimization. Diagrams: kv_pool (the pool to
 # scale), kv_schedule (when each request runs), kv_timeline (pages held per step), weights (copies kept).
+# Algorithms: pipeline (where our steps sit in MPK), block_search (the planner's choice of block size),
+# replay (the pool is the peak of the pages promised), admission (when the scheduler starts a request).
 import csv
 import os
 import sys
@@ -223,6 +225,91 @@ def weights(out):
     fs.save(fig, out, "weights")
 
 
+# MPK's steps from model to run; grey: ours.
+def pipeline(out):
+    steps = [("KV plan", 1), ("model", 0), ("task graph", 0), ("CUDA", 0), ("kernel", 0), ("free weights", 1),
+             ("scheduler", 1)]
+    w, h, g = 44, 14, 8
+    fig, ax = fs.canvas(len(steps) * (w + g) - g + 1, h + 1)
+    for i, (name, ours) in enumerate(steps):
+        x = i * (w + g)
+        fs.box(ax, x, 0.5, w, h, name, fill=fs.MID if ours else fs.LIGHT, size=7.6)
+        if i:
+            fs.arrow(ax, x - g, x, 0.5 + h / 2)
+    fs.save(fig, out, "pipeline")
+
+
+# One row per block size the planner tried: the pool it needs, to scale; dark: the smallest, which it takes.
+def block_search(out):
+    rows = table("block_search.csv")
+    x0, scale, rh = 24, 196 / max(r["pool_mib"] for r in rows), 13
+    fig, ax = fs.canvas(300, rh * len(rows) + 10)
+    fs.caption(ax, 0, 6, "block", size=7.5)
+    for i, r in enumerate(rows):
+        y, w, pages = 10 + rh * i, r["pool_mib"] * scale, int(r["pages"])
+        fill = fs.DARK if r["chosen"] == "True" else fs.LIGHT
+        fs.label(ax, x0 - 5, y + 4.5, f"{int(r['block_tokens'])}", ha="right")
+        if w / pages >= 3:
+            for p in range(pages):
+                fs.box(ax, x0 + p * w / pages, y, w / pages, 9, fill=fill)
+        else:
+            fs.box(ax, x0, y, w, 9, fill=fill)
+        fs.label(ax, x0 + w + 5, y + 4.5, f"{pages} pages · {mib(r['pool_mib'])}")
+    fs.save(fig, out, "block_search")
+
+
+def requests(path, max_seq_length=4096):
+    rows = [(int(r["qwen_prompt_tokens"]), int(r["qwen_response_tokens"])) for r in csv.DictReader(open(path))]
+    return [(p, r) for p, r in rows if p >= 1 and r >= 1 and p + r <= max_seq_length]
+
+
+# Pages promised to the running requests (each to its end) and pages held, per step; the pool is the peak.
+def replay(burst, date, out):
+    r = next(b for b in burst if b["run"] == "mo_typ_pool")
+    block = int(r["kv_block_tokens"])
+    sched, held = schedule(kv_log(date, "mo_typ_pool"))
+    need = [-(-(p + q) // block) for p, q in requests(os.path.join(ROOT, "data", "burstgpt", "qwen", "window_typical_10min.csv"))]
+    promised = [0] * len(held)
+    for (a, b), n in zip(sched, need):
+        for s in range(a, min(b, len(held))):
+            promised[s] += n
+    fig, ax = fs.plt.subplots(figsize=(3.4, 1.7))
+    ax.step(range(len(held)), promised, where="post", color="black", lw=0.9, label="promised")
+    ax.step(range(len(held)), held, where="post", color="0.5", lw=0.9, label="held")
+    ax.axhline(r["kv_pages"], color="black", lw=0.6, ls=(0, (4, 2)))
+    ax.text(len(held), r["kv_pages"] + 1, f"pool: {int(r['kv_pages'])} pages", ha="right", va="bottom", fontsize=8)
+    ax.set_xlabel("Scheduler step")
+    ax.set_ylabel("KV pages")
+    ax.set_xlim(0, len(held))
+    ax.set_ylim(0, r["kv_pages"] * 1.22)
+    ax.legend(ncol=2, loc="lower left", bbox_to_anchor=(0, 1.0), columnspacing=1.0, handletextpad=0.4)
+    fs.save(fig, out, "replay")
+
+
+# When the scheduler starts the next request, and the pool it checks: promised, the request, free.
+def admission(out):
+    fig, ax = fs.canvas(232, 100)
+    w, h, g = 50, 14, 10
+
+    def row(y, cap, names, ours):
+        fs.caption(ax, 1, y - 4, cap)
+        for i, n in enumerate(names):
+            x = i * (w + g)
+            fs.box(ax, x, y, w, h, n, fill=fs.MID if i in ours else fs.LIGHT)
+            if i:
+                fs.arrow(ax, x - g, x, y + h / 2)
+
+    row(11, "slot free (baseline)", ["queue", "free slot", "batch"], ())
+    row(45, "pool holds it to the end (ours)", ["queue", "free slot", "pages fit", "batch"], (2,))
+    y, x = 70, 2 * (w + g)
+    ax.plot([x + w / 2, x + w / 2], [45 + h, y], color="black", lw=0.5)
+    for x0, ww, fill, hatch in ((0, 118, fs.DARK, None), (118, 44, fs.MID, "////"), (162, 68, fs.LIGHT, None)):
+        fs.box(ax, x0, y, ww, 10, fill=fill, hatch=hatch)
+    for xc, t in ((59, "promised"), (140, "request"), (196, "free")):
+        ax.text(xc, y + 19, t, fontsize=7.5, ha="center", va="baseline", color=fs.NOTE)
+    fs.save(fig, out, "admission")
+
+
 def main():
     date = sys.argv[1]
     out = sys.argv[2] if len(sys.argv) > 2 else os.path.join(ROOT, "figures")
@@ -236,6 +323,10 @@ def main():
     kv_schedule(burst, date, out)
     kv_timeline(burst, date, out)
     weights(out)
+    pipeline(out)
+    block_search(out)
+    replay(burst, date, out)
+    admission(out)
     print("wrote", ", ".join(sorted(f for f in os.listdir(out) if f.endswith(".pdf"))), "to", os.path.relpath(out, ROOT))
 
 

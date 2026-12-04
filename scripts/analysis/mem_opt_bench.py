@@ -5,6 +5,7 @@
 #   summary.csv        one row per model and system: TTFT, TPOT, GPU memory, KV pool, start-up time
 #   by_optimization.csv  Qwen3-0.6B, one optimization at a time (mo_demo_*)
 #   burstgpt.csv       Qwen3-0.6B, BurstGPT typical window (mo_typ_*): pool, steps, run time
+#   block_search.csv   the pool of every block size the planner tried for that window
 # MPK times are the median of the repeats in tables/<run>/repeats/. TTFT is the whole *_1tok run (it includes
 # the kernel launch); TPOT is (*_128tok - *_1tok) / 127. GPU memory is cudaMemGetInfo used, whole device:
 # gpu_gib after the run, gpu_peak_gib the largest of the logged phases (the weights are freed after the
@@ -222,12 +223,23 @@ def burst_rows(date):
     return rows
 
 
+# The pools the planner compared for the BurstGPT window, one per block size ("KV block N: P pages = S").
+def block_rows(date):
+    text = log_text(os.path.join(ROOT, "experiments", f"Qwen3-0.6B_{date}"), "mo_typ_pool")
+    cands = [(int(b), int(p), round(float(sz) * MIB[u], 1)) for b, p, sz, u in
+             re.findall(r"KV block (\d+): (\d+) pages = ([\d.]+) (\w+)", text)]
+    best = min(c[2] for c in cands) if cands else None
+    return [{"model": "Qwen3-0.6B", "run": "mo_typ_pool", "block_tokens": b, "pages": p, "pool_mib": m,
+             "chosen": m == best} for b, p, m in cands]
+
+
 def main():
     date = sys.argv[1]
     out = sys.argv[2] if len(sys.argv) > 2 else os.path.join(ROOT, "experiments", "mem_opt_bench", "tables")
     write(os.path.join(out, "summary.csv"), summary(date, build_seconds(date)))
     write(os.path.join(out, "by_optimization.csv"), demo_rows(date))
     write(os.path.join(out, "burstgpt.csv"), burst_rows(date))
+    write(os.path.join(out, "block_search.csv"), block_rows(date))
 
 
 if __name__ == "__main__":
