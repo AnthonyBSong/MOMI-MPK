@@ -46,6 +46,11 @@
 #     on a login node) to --output-dir and exits before nvcc; --prebuilt-kernel DIR then loads the launcher built
 #     from that command with MPK's load_mpk_kernel instead of compiling. Used by scripts/experiments/session.sh to
 #     run all nvcc builds in parallel instead of one per run on an idle GPU.
+#   Weeks 3-4 (with Irwin Wang and Sophie Sun); needs mirage at the fork's `final-submission` branch:
+#   - --mem-opt [LIST] turns on MPK's memory savings: all of them, or a comma list.
+#     pool: MPK picks the KV block size and the pool (kv_planner.plan_smallest_pool, from the request lengths
+#     when --requests gives them) and builds the kernel with kv_admission, so a request waits for pages
+#     instead of trapping. Overrides --page-size and --max-num-pages; --kv-budget may go below the worst case.
 import os as _os, sys as _sys
 _sys.path.insert(0, _os.path.join(_os.environ["MIRAGE_HOME"], "demo", "qwen3"))
 from models.modeling_qwen3 import Qwen3ForCausalLM, plan_qwen3_kv_cache
@@ -59,7 +64,7 @@ import os, json
 from models.qwen3_shard_loader import Qwen3ShardLoader
 from mirage.mpk.base_dynamic_shard_loader import ShardType
 from mirage.mpk.models.utils import grid_for_splitk_linear_layer
-from mirage.mpk.kv_planner import resolve_pool_size
+from mirage.mpk.kv_planner import plan_smallest_pool, resolve_pool_size
 
 
 mapping = {
@@ -227,7 +232,12 @@ if __name__ == "__main__":
                         help="Limo: write task graph, CUDA code and nvcc command to --output-dir, then exit")
     parser.add_argument("--prebuilt-kernel", default=None,
                         help="Limo: load the launcher built from --emit-only output in this directory")
+    parser.add_argument("--mem-opt", nargs="?", const="pool", default="",
+                        help="Limo: MPK memory savings, all or a comma list of: pool")
     args = parser.parse_args()
+    mem_opt = set(args.mem_opt.split(",")) - {""} if args.use_mirage else set()
+    if not mem_opt <= {"pool"}:
+        parser.error(f"unknown --mem-opt choice in {args.mem_opt!r}")
     if args.do_sample and args.temperature <= 0.0:
         parser.error("--do-sample needs --temperature > 0 "
                      "(temperature 0 is greedy decoding, i.e. no --do-sample)")
@@ -309,9 +319,18 @@ if __name__ == "__main__":
 
     torch.cuda.set_device(rank)
 
-    kv_plan = plan_qwen3_kv_cache(
-        AutoConfig.from_pretrained(args.model_path or model_name),
-        world_size, args.page_size)
+    kv_config = AutoConfig.from_pretrained(args.model_path or model_name)
+    kv_admission = "pool" in mem_opt and not args.spec_decode
+    if "pool" in mem_opt:  # Limo: MPK picks the block size and the pool (see the header)
+        _known = kv_admission and _req_prompt is not None and _req_resp is not None
+        kv_plan, args.max_num_pages = plan_smallest_pool(
+            lambda block: plan_qwen3_kv_cache(kv_config, world_size, block),
+            args.max_seq_length, args.max_num_batched_requests, args.max_num_batched_tokens,
+            prompt_lengths=_req_prompt if _known else None,
+            request_lengths=[p_ + r_ for p_, r_ in zip(_req_prompt, _req_resp)] if _known else None)
+        args.page_size = kv_plan.groups[0].block_size
+    else:
+        kv_plan = plan_qwen3_kv_cache(kv_config, world_size, args.page_size)
     try:
         max_num_pages = resolve_pool_size(
             kv_plan, kv_budget=args.kv_budget,
@@ -319,7 +338,7 @@ if __name__ == "__main__":
             max_seq_length=args.max_seq_length,
             max_num_batched_requests=args.max_num_batched_requests,
             max_num_batched_tokens=args.max_num_batched_tokens,
-            device=rank, verbose=args.use_mirage)
+            device=rank, verbose=args.use_mirage, kv_admission=kv_admission)
     except ValueError as e:
         raise SystemExit(str(e))
 
@@ -503,7 +522,8 @@ if __name__ == "__main__":
             profiler_tensor=profiler_tensor,
             trace_name=args.trace_name,
             spec_decode_config=spec_decode_config,
-            use_cutlass_kernel=args.use_cutlass_kernel
+            use_cutlass_kernel=args.use_cutlass_kernel,
+            kv_admission=kv_admission,
         )
         if mpk.target_cc == 80 and not args.no_ampere_attention_fix:  # Limo: see the header
             _register_task = mpk.kn_graph.register_task
