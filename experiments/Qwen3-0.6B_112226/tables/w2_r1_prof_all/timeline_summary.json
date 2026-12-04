@@ -1,0 +1,56 @@
+{
+  "allocated_intermediate_bytes": 2892288,
+  "generated_tokens": 64,
+  "graph_declared_ranges": true,
+  "graph_sources": {
+    "cuda": {
+      "path": "/pscratch/sd/i/iw87/limo/irwin-trace/experiments/Qwen3-0.6B_trace_61820472/tgraphs/w2_r1_prof_all/test_rank0.cu",
+      "sha256": "b5325c91af0c1a186b44518d21ebb82fe4ba17e44cac235ae80bfa2e01f26ba8"
+    },
+    "header": {
+      "path": "/pscratch/sd/i/iw87/limo/irwin-trace/mirage/include/mirage/persistent_kernel/runtime_header.h",
+      "sha256": "b3b603b64dbb374f7d516041c0dc134da134817c3a15ab6f869a1ee540f98a93"
+    },
+    "metadata": {
+      "path": "/pscratch/sd/i/iw87/limo/irwin-trace/experiments/Qwen3-0.6B_trace_61820472/tgraphs/w2_r1_prof_all/kernel_metadata_rank0.json",
+      "sha256": "5a115c6dd673c9a083d418808790e84a8f1e2980451a2ac07d7a2961c04d7886"
+    },
+    "run_record": {
+      "path": "/pscratch/sd/i/iw87/limo/irwin-trace/experiments/Qwen3-0.6B_trace_61820472/tables/w2_r1_prof_all/run.json",
+      "sha256": "69b65b1911cb3ffbfeedcfdeeeccd6e2f06044217b81cebcf3ee973da5b34122"
+    },
+    "task_graph": {
+      "path": "/pscratch/sd/i/iw87/limo/irwin-trace/experiments/Qwen3-0.6B_trace_61820472/tgraphs/w2_r1_prof_all/task_graph_rank0.json",
+      "sha256": "c65e05cd1ecc6a6f2d6dc595543a707ade13c032db3c220d4f50bc5b684b6c2c"
+    }
+  },
+  "max_tokens_per_step": 8,
+  "phases": {
+    "decode": {
+      "mean_live_bytes": 379972.9489061716,
+      "peak_live_bytes": 2481584,
+      "steps": 63
+    },
+    "prefill": {
+      "mean_live_bytes": 309636.68217228766,
+      "peak_live_bytes": 2481504,
+      "steps": 5
+    }
+  },
+  "profile": {
+    "buffer_full": false,
+    "entries": 1282890,
+    "num_slots": 108,
+    "num_workers": 96,
+    "run_time_ms": 156.7001953125,
+    "scheduling_passes": 69,
+    "span_ms": 156.53568,
+    "task_ids": true,
+    "tasks": 641376
+  },
+  "profile_path": "/pscratch/sd/i/iw87/limo/irwin-trace/experiments/Qwen3-0.6B_trace_61820472/traces/w2_r1_prof_all/profiler_full.pt",
+  "profile_sha256": "9e73b81a7df9403a143702b596f42b6ac9d6eb262bd522c0740d211e08e0b334",
+  "prompt_tokens": 39,
+  "status": "ok",
+  "unresolved_intermediates": []
+}
