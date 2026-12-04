@@ -54,6 +54,8 @@
 #     weights: once the kernel is initialised, MPK frees the q/k/v and gate/up weights it only reads through
 #     their shuffled copies (PersistentKernel.release_shuffled_inputs; memory phase weights_released). The
 #     torch allocator runs with expandable segments so the freed memory goes back to the device.
+#     head: MPK reads the output layer from a copy padded to 153600 rows; the unpadded weight is dropped, and
+#     an embedding tied to it reads the padded copy too. Not with --dump-output-layer, which compares the two.
 import os as _os, sys as _sys
 if any(a.startswith("--mem-opt") for a in _sys.argv):  # Limo: before torch starts its allocator
     _os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True")
@@ -237,11 +239,11 @@ if __name__ == "__main__":
                         help="Limo: write task graph, CUDA code and nvcc command to --output-dir, then exit")
     parser.add_argument("--prebuilt-kernel", default=None,
                         help="Limo: load the launcher built from --emit-only output in this directory")
-    parser.add_argument("--mem-opt", nargs="?", const="pool,weights", default="",
-                        help="Limo: MPK memory savings, all or a comma list of: pool, weights")
+    parser.add_argument("--mem-opt", nargs="?", const="pool,weights,head", default="",
+                        help="Limo: MPK memory savings, all or a comma list of: pool, weights, head")
     args = parser.parse_args()
     mem_opt = set(args.mem_opt.split(",")) - {""} if args.use_mirage else set()
-    if not mem_opt <= {"pool", "weights"}:
+    if not mem_opt <= {"pool", "weights", "head"}:
         parser.error(f"unknown --mem-opt choice in {args.mem_opt!r}")
     if args.do_sample and args.temperature <= 0.0:
         parser.error("--do-sample needs --temperature > 0 "
@@ -470,6 +472,13 @@ if __name__ == "__main__":
             0,
         )
         assert lm_head_weight.stride()[0] == hidden_size
+        embed_weight = model.model.embed_tokens.weight
+        if "head" in mem_opt and args.dump_output_layer is None:  # Limo: see the header
+            if embed_weight.data_ptr() == model.lm_head.weight.data_ptr():
+                embed_weight = lm_head_weight  # tied: its first rows are the embedding
+                model.model.embed_tokens._parameters["weight"] = None
+            model.lm_head._parameters["weight"] = None
+            torch.cuda.empty_cache()
         vocab_size = 153600
         num_q_heads = model.config.num_attention_heads
         num_kv_heads = model.config.num_key_value_heads
@@ -686,7 +695,7 @@ if __name__ == "__main__":
             x = spec_tokens
         # Add Embed
         w = mpk.attach_input(
-            torch_tensor=model.model.embed_tokens.weight, name="embed_tokens"
+            torch_tensor=embed_weight, name="embed_tokens"
         )
         
         mpk.embed_layer(
