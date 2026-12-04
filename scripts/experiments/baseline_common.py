@@ -1,13 +1,6 @@
-"""Shared measurement protocol for the serving-system baselines (PyTorch ladder, vLLM, SGLang).
-
-Every baseline driver uses these helpers so the numbers are comparable:
-  * the same prompt token ids: the Qwen3 demo prompt with the chat template (39 tokens)
-  * greedy decoding, end-of-sequence ignored, a fixed number of generated tokens (default 128)
-  * time to first token (TTFT) and time per output token (TPOT) measured separately,
-    one warm-up run, then several measured repeats (median reported)
-  * one metrics.json schema (see empty_metrics) and output.json with the generated token ids
-Requires: Python 3.9+, transformers (tokenizer only). No GPU needed for anything in this file.
-"""
+# Shared protocol of the baselines (PyTorch ladder, vLLM, SGLang): the 39-token demo prompt, greedy,
+# end-of-sequence ignored, 128 generated tokens, TTFT and TPOT as the median after one warm-up, one
+# metrics.json / output.json schema. Needs transformers for the tokenizer; no GPU.
 import json
 import os
 import statistics
@@ -25,8 +18,8 @@ PROMPT = "Give me a short introduction to large language model."
 SYSTEM = "You are Qwen, created by Alibaba Cloud. You are a helpful assistant."
 
 
+# Token ids of the demo prompt, built exactly as mirage demo/qwen3/demo.py builds them.
 def prompt_token_ids(model):
-    """Token ids of the demo prompt, built exactly as mirage demo/qwen3/demo.py builds them."""
     from transformers import AutoTokenizer
 
     tok = AutoTokenizer.from_pretrained(model)
@@ -36,16 +29,15 @@ def prompt_token_ids(model):
     return tok(text)["input_ids"]
 
 
+# n deterministic Qwen token ids below the special tokens (151643+), for BurstGPT-length prompts.
 def synthetic_prompt_ids(n, seed=0, vocab=151643):
-    """n deterministic Qwen token ids (regular tokens only; Qwen's special tokens start at 151643).
-    Used for BurstGPT-length prompts: memory and time of a dense model depend on length, not content."""
     import random
     rng = random.Random(seed)
     return [rng.randrange(vocab) for _ in range(n)]
 
 
+# K and V for every layer, bfloat16: layers x 2 x kv_heads x head_dim x 2 bytes.
 def kv_bytes_per_token(model):
-    """K and V for every layer, bfloat16: layers x 2 x kv_heads x head_dim x 2 bytes."""
     from transformers import AutoConfig
 
     c = AutoConfig.from_pretrained(model)
@@ -53,8 +45,8 @@ def kv_bytes_per_token(model):
     return c.num_hidden_layers * 2 * c.num_key_value_heads * head_dim * 2
 
 
+# Bytes of all parameters in bfloat16, from the safetensors index or file header.
 def weight_bytes(model):
-    """Bytes of all parameters in bfloat16, from the safetensors index or file header."""
     from huggingface_hub import hf_hub_download
 
     try:
@@ -91,8 +83,8 @@ def empty_metrics(system, mode, model, args):
     }
 
 
+# Device-level used memory from nvidia-smi (sees every process, unlike torch's counters).
 def gpu_used_gib():
-    """Device-level used memory from nvidia-smi (sees every process, unlike torch's counters)."""
     try:
         out = subprocess.check_output(
             ["nvidia-smi", "--query-gpu=memory.used", "--format=csv,noheader,nounits", "-i",

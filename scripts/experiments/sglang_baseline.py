@@ -1,18 +1,8 @@
-"""SGLang baseline under the shared protocol (baseline_common.py).
-
-Requires: the SGLang env ($LIMO_ENV_SGLANG, made by scripts/setup/create_baseline_envs.sh), 1 GPU.
-Usage (normally via run_config.py):
-    python sglang_baseline.py --model Qwen/Qwen3-0.6B --mode default --batch-sizes 1 8 --metrics m.json --output o.json
-
-Modes:
-  default  SGLang as shipped: CUDA graphs, KV pool sized from mem_fraction_static (chosen automatically)
-  mpk_kv   same, but the KV pool is capped at MPK's 65,536 tokens (max_total_tokens)
-  eager    default settings without CUDA graphs (disable_cuda_graph)
-The radix (prefix) cache is off in every mode so the batch of identical prompts does not share KV.
-SGLang runs its scheduler in a child process, so memory comes from the engine's own report
-(get_server_info), nvidia-smi, and the "Load weight end" / "KV Cache is allocated" log lines that
-scripts/analysis/compare_baselines.py reads from the run log.
-"""
+# SGLang baseline under the shared protocol of baseline_common.py (normally via run_config.py).
+# Usage: python sglang_baseline.py --model Qwen/Qwen3-0.6B --mode MODE --batch-sizes 1 8 --metrics m.json --output o.json
+# Modes: default (as shipped) | mpk_kv (KV pool capped at MPK's 65,536 tokens) | eager (no CUDA graphs).
+# Radix cache off. Needs the SGLang env ($LIMO_ENV_SGLANG). SGLang's scheduler is a child process, so memory
+# comes from the engine's report, nvidia-smi and the run log.
 import argparse
 import json
 import os

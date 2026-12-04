@@ -1,40 +1,10 @@
-"""Run every (model x run) in an experiment config on the current GPU.
-
-Requires: env from scripts/setup/env.sh, 1 A100 (run inside an allocation, see launch.sh),
-Python 3.11. Usage:
-    python scripts/experiments/run_config.py configs/workloads/week1_baseline.json [--dry-run]
-        [--harness-dry-run] [--only RUN [RUN ...]] [--models M [M ...]] [--date MMDDYY] [--gpu-only | --cpu-only]
---date files the runs under an existing experiment folder (default: today).
---phase splits MPK runs so nvcc does not run on an idle GPU once per run (default "all": unchanged behaviour):
-    emit   runs the driver with --emit-only: task graph, CUDA code and nvcc command into tgraphs/<run>/, no nvcc;
-    build  runs every emitted nvcc command not yet built, in parallel (--jobs, default: all CPUs; on a login
-           node use --jobs 3: one build peaks near 8 GB and login nodes cap a user at 30 GB);
-    run    runs the driver with --prebuilt-kernel tgraphs/<run>/ (MPK's load_mpk_kernel) instead of compiling.
-Non-MPK runs are skipped by emit and build and run normally in run.
---dry-run prints the commands; --harness-dry-run also runs each baseline harness with --dry-run
-(no GPU: it validates options, imports and the prompt) instead of running it.
-
-Config format (JSON):
-    {"name": ..., "description": ...,
-     "models": "configs/models/qwen3_dense.json" | ["Qwen/Qwen3-0.6B", ...],
-     "common_args": [driver args for every run],
-     "system": "mpk_demo" | "pytorch" | "vllm" | "sglang" | "replay_vllm" | "replay_sglang" | "replay_sim",
-     "gpu": true,                  # false: no nvidia-smi sampling (CPU-only runs such as replay_sim)
-     # per run, optional: "models": [...] (run only for these), "model_args": {model: [...]} (extra args),
-     # and "{tables}" / "{traces}" inside args expand to that run's folders
-     "runs": [{"name": "mpk_8tok", "args": [...], "env": {...},   # env values expand $VARS
-               "tgraph": true,      # save task graph + generated CUDA (--output-dir)
-               "profile": true,     # save raw profiler buffer + Perfetto/CSV trace
-               "script": "upstream" # optional: run mirage's demo.py instead of qwen3_driver.py
-              }, ...]}
-
-Layout, per model (Repo-Usage.md "Experiments"):
-    experiments/<model>_<MMDDYY>/tables/<run>/   run.json, metrics.json, output.json, tensor_guids.json (committed)
-    experiments/<model>_<MMDDYY>/tgraphs/<run>/  task_graph_rank0.json, test_rank0.cu, ... (gitignored)
-    experiments/<model>_<MMDDYY>/traces/<run>/   run.log, smi_timeline.csv, profiler files (gitignored)
-A failing run is recorded in its run.json (exit code + log tail) and the next run starts. A run that
-exceeds "timeout_s" (per run or per config, default 1200 s) is killed with all its child processes.
-"""
+# Run every (model x run) of an experiment config on the current GPU (inside an allocation, see launch.sh).
+# Usage: python scripts/experiments/run_config.py configs/workloads/week1_baseline.json [--dry-run]
+#     [--harness-dry-run] [--only RUN ...] [--models M ...] [--date MMDDYY] [--phase emit|build|run] [--jobs N]
+# --phase splits MPK runs: emit writes the CUDA and the nvcc command, build runs nvcc in parallel, run loads
+# the built kernel. Config keys: models, common_args, system, runs[name, args, env, tgraph, profile, script];
+# see configs/workloads/*.json. Output per model in experiments/<model>_<MMDDYY>/: tables/<run>/ (committed),
+# tgraphs/<run>/ and traces/<run>/ (gitignored). A failed or timed-out run is recorded in its run.json.
 import argparse
 import datetime
 import filecmp
@@ -239,8 +209,8 @@ def main():
         run_builds(builds, args.jobs)
 
 
+# Run the emitted nvcc commands in parallel; each is single-threaded and takes about a minute.
 def run_builds(builds, jobs):
-    """Run the emitted nvcc commands in parallel; each one is single-threaded and takes about a minute."""
     from concurrent.futures import ThreadPoolExecutor
 
     def one(b):

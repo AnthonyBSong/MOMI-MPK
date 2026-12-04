@@ -1,18 +1,6 @@
-"""PyTorch ladder baseline: HuggingFace Qwen3 with a fixed-size (static) KV cache, in one of four modes.
-
-Requires: env from scripts/setup/env.sh (torch 2.8, transformers 4.57), 1 GPU (or --device cpu --dry-run).
-Usage (normally via run_config.py):
-    python hf_torch_baseline.py --model Qwen/Qwen3-0.6B --mode eager --metrics m.json --output o.json
-
-Modes, each adding one technique, so their differences isolate it:
-  eager             plain PyTorch, one kernel launch per operation
-  fusion            torch.compile, default Inductor mode: fused kernels, no CUDA graph
-  cudagraph         torch.compile(backend="cudagraphs"): CUDA graph replay of unfused kernels (weights as
-                    static inputs: dynamo does not inline nn.Modules in this mode, see main())
-  fusion_cudagraph  torch.compile(mode="reduce-overhead"): fused kernels replayed as CUDA graphs
-All modes use the same model code, the same static cache of --max-cache-len tokens, and logits for the
-last position only. Batch size 1 only: batching is compared between MPK, vLLM and SGLang.
-"""
+# PyTorch ladder baseline: HuggingFace Qwen3 with a static KV cache, batch size 1 (normally via run_config.py).
+# Usage: python hf_torch_baseline.py --model Qwen/Qwen3-0.6B --mode eager --metrics m.json --output o.json
+# Modes: eager | fusion (torch.compile) | cudagraph (backend="cudagraphs") | fusion_cudagraph (reduce-overhead).
 import argparse
 import os
 import sys
@@ -34,10 +22,9 @@ COMPILE = {
 LAUNCH_CALLS = ("cudaLaunchKernel", "cudaLaunchKernelExC", "cuLaunchKernel", "cuLaunchKernelEx")
 
 
+# Profile `steps` decode steps after a fresh prefill. Per generated token: GPU operations, host launch
+# calls, CUDA graph launches, GPU time, and GPU time as a share of TPOT (gpu_busy_pct).
 def profile_decode(call, prompt, prompt_pos, dec_pos, cache, steps, sync, tpot_ms):
-    """Profiles `steps` decode steps after a fresh prefill. Per generated token: GPU operations (kernels, copies,
-    memsets), host kernel-launch calls, CUDA graph launches, GPU time, and GPU time as a share of the measured
-    time per output token (gpu_busy_pct; the rest is the GPU waiting for the host)."""
     from torch.autograd import DeviceType
     from torch.profiler import ProfilerActivity, profile
 

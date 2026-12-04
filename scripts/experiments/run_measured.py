@@ -1,16 +1,7 @@
-"""Run a Qwen3 driver script in-process and record wall time + GPU memory.
-
-Requires: env from scripts/setup/env.sh, 1 GPU. Normally called by run_config.py:
-    python run_measured.py --script qwen3_driver.py --metrics metrics.json -- <driver args...>
-The driver writes task_graph_0.json / kernel_0.cu into the cwd.
-
-Memory sources recorded:
-  * torch allocator peak (max_memory_allocated / max_memory_reserved)
-    -> weights, KV cache, torch activations; does NOT see MPK's cudaMalloc buffers
-  * device-level used memory (cudaMemGetInfo) after the run, with demo globals
-    still alive -> includes MPK cudaMalloc'd intermediates and shuffled weights
-run_config.py additionally samples nvidia-smi every 100 ms for a timeline.
-"""
+# Run a Qwen3 driver in-process and record wall time and GPU memory (normally called by run_config.py).
+# Usage: python run_measured.py --script qwen3_driver.py --metrics metrics.json -- <driver args...>
+# Records torch's allocator peak, which misses MPK's cudaMalloc buffers, and device-level used memory
+# after the run, which includes them.
 import argparse
 import json
 import os
@@ -26,11 +17,9 @@ def gib(x):
     return round(x / 2**30, 4)
 
 
+# Save the raw MPK profiler buffer before export and keep an export failure from killing the run.
+# On the A100 the exporter hits KeyError((12, 0)): the scheduler kernel overwrites the buffer header.
 def guard_profiler_export(raw_path):
-    """Save the raw MPK profiler buffer before export, and keep an export
-    failure from killing the run. On the A100, MPK's exporter crashes with
-    KeyError((12, 0)) because the scheduler kernel overwrites the buffer header;
-    scripts/analysis/export_profiler_trace.py re-exports the saved buffer."""
     from mirage.mpk import profiler_persistent as pp
 
     def wrap(fn, save):
@@ -47,8 +36,8 @@ def guard_profiler_export(raw_path):
     pp.export_to_csv = wrap(pp.export_to_csv, save=False)
 
 
+# PersistentKernel.shuffle_tensors does not add its output to _tensor_names; record it here.
 def record_shuffled_names():
-    """PersistentKernel.shuffle_tensors does not add its output to _tensor_names; record it here."""
     from mirage.mpk.persistent_kernel import PersistentKernel
 
     orig = PersistentKernel.shuffle_tensors
@@ -61,8 +50,8 @@ def record_shuffled_names():
     PersistentKernel.shuffle_tensors = shuffle_tensors
 
 
+# MPK names every tensor it allocates or attaches; the annotated graph only has guids.
 def save_tensor_guids(mpk, path):
-    """MPK names every tensor it allocates or attaches; the annotated graph only has guids."""
     if path and mpk is not None and hasattr(mpk, "_tensor_names"):
         names = dict(mpk._tensor_names)
         names.update(getattr(mpk, "_limo_shuffled_names", {}))

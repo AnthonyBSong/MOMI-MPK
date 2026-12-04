@@ -1,18 +1,8 @@
-"""vLLM baseline under the shared protocol (baseline_common.py).
-
-Requires: the vLLM env ($LIMO_ENV_VLLM, made by scripts/setup/create_baseline_envs.sh), 1 GPU.
-Usage (normally via run_config.py):
-    python vllm_baseline.py --model Qwen/Qwen3-0.6B --mode default --batch-sizes 1 8 --metrics m.json --output o.json
-
-Modes:
-  default  vLLM as shipped: CUDA graphs, KV pool = gpu_memory_utilization of the GPU minus everything else
-  mpk_kv   same, but the KV pool is set to MPK's pool size (16 pages x 4096 tokens), so memory is comparable
-  eager    default settings without CUDA graphs (enforce_eager), to isolate what graphs do inside vLLM
-Prefix caching is off in every mode so the batch of identical prompts does not share KV.
-The engine runs in this process (VLLM_ENABLE_V1_MULTIPROCESSING=0) so torch's memory counters see it.
-vLLM's own memory report (weights loaded, peak activation, CUDA graph memory, KV pool) goes to stdout, which
-run_config.py saves as traces/<run>/run.log; scripts/analysis/compare_baselines.py reads it from there.
-"""
+# vLLM baseline under the shared protocol of baseline_common.py (normally via run_config.py).
+# Usage: python vllm_baseline.py --model Qwen/Qwen3-0.6B --mode MODE --batch-sizes 1 8 --metrics m.json --output o.json
+# Modes: default (as shipped) | mpk_kv (KV pool = MPK's 16 pages x 4096 tokens) | eager (no CUDA graphs).
+# Prefix caching off. Needs the vLLM env ($LIMO_ENV_VLLM). The engine runs in this process so torch's memory
+# counters see it; vLLM's own memory report goes to the run log.
 import argparse
 import os
 import sys
