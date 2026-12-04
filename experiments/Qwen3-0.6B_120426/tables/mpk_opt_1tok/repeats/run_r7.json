@@ -1,0 +1,20 @@
+{
+  "config": "configs/workloads/mem_opt_bench.json",
+  "run": "mpk_opt_1tok",
+  "model": "Qwen/Qwen3-0.6B",
+  "system": "mpk_demo",
+  "command": "/pscratch/sd/a/abs343/limo/envs/mpk/bin/python /global/u1/a/abs343/MOMI-MPK/scripts/experiments/run_measured.py --script /global/u1/a/abs343/MOMI-MPK/scripts/experiments/qwen3_driver.py --metrics /global/u1/a/abs343/MOMI-MPK/experiments/Qwen3-0.6B_120426/tables/mpk_opt_1tok/metrics.json --label 'Qwen3-0.6B mpk_opt_1tok' -- --model Qwen/Qwen3-0.6B --use-mirage --ignore-eos --max-num-batched-tokens 8 --memory-log /global/u1/a/abs343/MOMI-MPK/experiments/Qwen3-0.6B_120426/tables/mpk_opt_1tok/memory_phases.json --max-seq-length 40 --max-num-batched-requests 1 --mem-opt --save-tokens /global/u1/a/abs343/MOMI-MPK/experiments/Qwen3-0.6B_120426/tables/mpk_opt_1tok/output.json --prebuilt-kernel /global/u1/a/abs343/MOMI-MPK/experiments/Qwen3-0.6B_120426/tgraphs/mpk_opt_1tok",
+  "env_overrides": {},
+  "exit_code": 0,
+  "wall_time_s": 15.8,
+  "date": "2026-12-04T11:44:44",
+  "host": "nid001056",
+  "slurm_job_id": "62620784",
+  "gpu": "NVIDIA A100-SXM4-40GB",
+  "mirage_commit": "e8b2766b760f45c5f54b0130b4e27c16dda8b143",
+  "limo_commit": "513cd056b628c73a63f17a06030fb55df912f61b",
+  "raw_outputs": {
+    "tgraphs": "experiments/Qwen3-0.6B_120426/tgraphs/mpk_opt_1tok",
+    "traces": "experiments/Qwen3-0.6B_120426/traces/mpk_opt_1tok"
+  }
+}

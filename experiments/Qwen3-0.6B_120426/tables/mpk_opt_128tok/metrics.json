@@ -20,7 +20,7 @@
     "--prebuilt-kernel",
     "/global/u1/a/abs343/MOMI-MPK/experiments/Qwen3-0.6B_120426/tgraphs/mpk_opt_128tok"
   ],
-  "wall_time_s": 17.22,
+  "wall_time_s": 7.55,
   "gpu_name": "NVIDIA A100-SXM4-40GB",
   "device_total_gib": 39.4926,
   "device_used_before_gib": 0.4161,
