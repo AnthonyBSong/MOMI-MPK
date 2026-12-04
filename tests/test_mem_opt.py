@@ -1,4 +1,5 @@
-# MPK's KV planner against the measured week 2 runs, and the savings table against its script.
+# MPK's KV planner against the measured runs (week 2, and --mem-opt on 2026-12-04), and the savings table
+# against its script.
 # Run: pytest tests/test_mem_opt.py   (needs the mirage submodule checked out; no GPU, no MPK build)
 import csv
 import glob
@@ -10,6 +11,7 @@ import pytest
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 sys.path.insert(0, os.path.join(ROOT, "scripts", "analysis"))
+import mem_opt_bench as bench  # noqa: E402
 import mem_opt_savings as mo  # noqa: E402
 
 RUNS = sorted(glob.glob(os.path.join(ROOT, "experiments", "*", "tables", "*", "kv_events.csv")))
@@ -41,7 +43,13 @@ def test_replay_matches_the_measured_kv_log(kp, events):
         ("--page-size", 4096)))
     limit = arg("--requests-limit")
     prompts, stops = mo.requests(os.path.basename(arg("--requests")), seq, limit and int(limit))
-    got = one_stream(kp, block).replay_offline(prompts, stops, slots, seq, rows)
+    pool = None
+    if "pool" in bench.mem_opt_of(args):  # MPK chose the block and the pool, and admission is on
+        run = os.path.basename(os.path.dirname(events))
+        with open(os.path.join(ROOT, "experiments", "mem_opt_bench", "tables", "burstgpt.csv")) as f:
+            row = next(r for r in csv.DictReader(f) if r["run"] == run)
+        block, pool = int(float(row["kv_block_tokens"])), int(float(row["kv_pages"]))
+    got = one_stream(kp, block).replay_offline(prompts, stops, slots, seq, rows, pool=pool)
     held = peak = passes = 0
     with open(events) as f:
         for e in csv.DictReader(f):  # 1 = page taken, 2 = page freed, 3 = scheduler pass

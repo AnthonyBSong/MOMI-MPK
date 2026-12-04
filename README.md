@@ -87,7 +87,8 @@ tokens, greedy, batch 1. MPK: median of 7 runs; PyTorch: median of 3.
 One optimization at a time on Qwen3-0.6B (`by_optimization.csv`): pool 9.79 -> 2.82 GiB, weights -> 9.58,
 head -> 9.29, all three -> 2.31. BurstGPT typical window, 45 requests, 8 slots (`burstgpt.csv`): the planner's
 pool is 53 x 128 tokens (742 MiB) with the same 4434 scheduler steps and run time as the fixed pool; capped at
-448 MiB, requests wait: 4896 steps, 9.5% longer.
+448 MiB, requests wait: 4896 steps, 9.5% longer. The planner's replay gives the page peak and the step count of
+all four runs (`tests/test_mem_opt.py`), so the planner rows above are now measured on the GPU for this window.
 
 Found while measuring, fixed in this repository:
 
