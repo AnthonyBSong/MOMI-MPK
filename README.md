@@ -1,4 +1,4 @@
-# Limo: GPU memory in the Mirage Persistent Kernel
+**MOMI-MPK**: **M**emory **O**ptimization for **M**egakernel **I**nference in **MPK**
 
 CS 5470 final submission. Weeks 1-2 measured where the GPU memory of an MPK run goes. Weeks 3-4 put what we
 found into MPK itself, behind one flag.
