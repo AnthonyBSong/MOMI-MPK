@@ -5,7 +5,7 @@ found into MPK itself, behind one flag.
 
 ## What changed in MPK
 
-`mirage/` is our fork (AnthonyBSong/mirage, branch `final-submission`: eight commits on top of the `MOMI-MPK`
+`mirage/` is our fork (AnthonyBSong/mirage, branch `final-submission`: nine commits on top of the `MOMI-MPK`
 branch that week 2 ran on).
 
 | `--mem-opt` choice | What MPK does | Where |
@@ -93,8 +93,9 @@ all four runs (`tests/test_mem_opt.py`), so the planner rows above are now measu
 Found while measuring, fixed in this repository:
 
 - `head` freed nothing: the padded table was concatenated from the parameter, so its autograd graph kept the
-  unpadded table alive. `qwen3_driver.py` now concatenates the detached weight. `mirage/demo/qwen3/demo.py`
-  at e8b2766 still needs the same change (`experiments/mem_opt_bench/tables/head_as_shipped/`).
+  unpadded table alive (`experiments/mem_opt_bench/tables/head_as_shipped/`). `qwen3_driver.py` now
+  concatenates the detached weight, and `mirage/demo/qwen3/demo.py` does the same from c03408a on. The
+  benchmark above ran through the driver; `demo.py` with the change has not been run on a GPU.
 - `run_measured.py` started torch before the driver could ask for expandable segments, so freed weights did
   not return to the device. It now sets the option first.
 
