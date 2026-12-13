@@ -1,0 +1,7 @@
+model,run,block_tokens,pages,pool_mib,chosen
+Qwen3-0.6B,mo_typ_pool,128,53,742.0,True
+Qwen3-0.6B,mo_typ_pool,256,28,784.0,False
+Qwen3-0.6B,mo_typ_pool,512,15,840.0,False
+Qwen3-0.6B,mo_typ_pool,1024,10,1116.2,False
+Qwen3-0.6B,mo_typ_pool,2048,7,1566.7,False
+Qwen3-0.6B,mo_typ_pool,4096,7,3133.4,False
