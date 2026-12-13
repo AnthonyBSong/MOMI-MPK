@@ -56,10 +56,10 @@
 #     torch allocator runs with expandable segments so the freed memory goes back to the device.
 #     head: MPK reads the output layer from a copy padded to 153600 rows; the unpadded weight is dropped, and
 #     an embedding tied to it reads the padded copy too. Not with --dump-output-layer, which compares the two.
-#     The padded copy is built from the detached weight. demo.py at e8b2766 concatenates the parameter itself,
-#     so the copy carries an autograd graph whose leaf is the unpadded table: dropping the table from the
-#     model then frees nothing (measured 2026-12-04: torch allocated stays at 8.427 GiB on Qwen3-0.6B,
-#     experiments/mem_opt_bench/tables/head_as_shipped/). The same one-word change is needed in demo.py.
+#     The padded copy is built from the detached weight. demo.py at e8b2766 concatenated the parameter itself,
+#     so the copy carried an autograd graph whose leaf is the unpadded table: dropping the table from the
+#     model then freed nothing (measured 2026-12-04: torch allocated stays at 8.427 GiB on Qwen3-0.6B,
+#     experiments/mem_opt_bench/tables/head_as_shipped/). demo.py has the same one-word change from c03408a on.
 import os as _os, sys as _sys
 if any(a.startswith("--mem-opt") for a in _sys.argv):  # Limo: before torch starts its allocator
     _os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True")
