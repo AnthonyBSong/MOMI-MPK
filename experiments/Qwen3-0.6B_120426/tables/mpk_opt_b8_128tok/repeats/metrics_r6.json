@@ -1,0 +1,33 @@
+{
+  "label": "Qwen3-0.6B mpk_opt_b8_128tok",
+  "script": "/global/u1/a/abs343/MOMI-MPK/scripts/experiments/qwen3_driver.py",
+  "demo_args": [
+    "--model",
+    "Qwen/Qwen3-0.6B",
+    "--use-mirage",
+    "--ignore-eos",
+    "--max-num-batched-tokens",
+    "8",
+    "--memory-log",
+    "/global/u1/a/abs343/MOMI-MPK/experiments/Qwen3-0.6B_120426/tables/mpk_opt_b8_128tok/memory_phases.json",
+    "--max-seq-length",
+    "167",
+    "--max-num-batched-requests",
+    "8",
+    "--mem-opt",
+    "--save-tokens",
+    "/global/u1/a/abs343/MOMI-MPK/experiments/Qwen3-0.6B_120426/tables/mpk_opt_b8_128tok/output.json",
+    "--prebuilt-kernel",
+    "/global/u1/a/abs343/MOMI-MPK/experiments/Qwen3-0.6B_120426/tgraphs/mpk_opt_b8_128tok"
+  ],
+  "wall_time_s": 8.06,
+  "gpu_name": "NVIDIA A100-SXM4-40GB",
+  "device_total_gib": 39.4926,
+  "device_used_before_gib": 0.4161,
+  "device_used_after_run_gib": 2.5098,
+  "torch_max_allocated_gib": 1.6585,
+  "torch_max_reserved_gib": 1.916,
+  "torch_allocated_end_gib": 0.8091,
+  "alloc_conf": "expandable_segments:True",
+  "model_param_gib": 0.2736
+}
